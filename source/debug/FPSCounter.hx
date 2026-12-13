@@ -34,7 +34,7 @@ class FPSCounter extends TextField
 	**/
 	public static var instance:FPSCounter;
 	public var currentFPS(default, null):Int;
-	public var fpsFontSize:Int = 16;
+	public var fpsFontSize:Int = 18;
 	public var fpsTextLength:Int = 0;
 
 	var fps:Int = 0;
@@ -47,6 +47,7 @@ class FPSCounter extends TextField
 	@:noCompletion private var times:Array<Int>;
 
 	public var os:String = '';
+	public var archName:String = '';
 
 	var deltaTimeout:Float = 0.0;
 	var delta:Int = 0;
@@ -73,12 +74,15 @@ class FPSCounter extends TextField
 		else
 			os = 'OS: ${LimeSystem.platformName}' #if cpp + ' ${getArch() != 'Unknown' ? getArch() : ''}' #end + ' - ${LimeSystem.platformVersion}';
 
+		#if cpp archName = getArch(); #end
+		if (archName == '' || archName == 'Unknown') archName = LimeSystem.platformName;
+
 		positionFPS(defineX, defineY, ClientPrefs.data.wideScreen);
 
 		currentFPS = 0;
 		selectable = false;
 		mouseEnabled = false;
-		defaultTextFormat = new TextFormat(Paths.font("fps.ttf"), fpsFontSize, color);
+		defaultTextFormat = new TextFormat(Paths.font("Rajdhani-Bold.ttf"), fpsFontSize, color);
 		autoSize = LEFT;
 		multiline = true;
 		text = "FPS: ";
@@ -141,12 +145,12 @@ class FPSCounter extends TextField
 		fpsStr += '${ClientPrefs.data.worldRecordMode ? " / WR Mode" : ""}\n';
 		
 		if (ClientPrefs.data.showMemory) {
-			fpsStr += 'RAM: ${CoolUtil.formatBytes(Memory.getCurrentUsage(), 1, true)} / ${CoolUtil.formatBytes(Gc.memInfo64(Gc.MEM_INFO_USAGE), 1, true)}';
+			fpsStr += 'MEMÓRIA: ${CoolUtil.formatBytes(Memory.getCurrentUsage(), 1, true)} / ${CoolUtil.formatBytes(Gc.memInfo64(Gc.MEM_INFO_USAGE), 1, true)}';
 			if (ClientPrefs.data.showPeakMemory) fpsStr += ' / ${CoolUtil.formatBytes(Memory.getPeakUsage(), 1, true)}';
 			fpsStr += '\n';
 		}
 
-		if (ClientPrefs.data.showOS) fpsStr += os;
+		if (Main.fpsBg != null) Main.fpsBg.setArch(ClientPrefs.data.showOS ? archName : '');
 
 		text = fpsStr;
 
