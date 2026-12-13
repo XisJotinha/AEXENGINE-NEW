@@ -90,8 +90,7 @@ class IntroSubstate extends MusicBeatSubstate
 			case 15:
 				addMoreText('Night');
 			case 16:
-				addMoreText('Funkin'); // credTextShit.text += '\nFunkin';
-			case 17: addMoreText('eu sou o batman :0'
+				addMoreText('Funkin'); // credTextShit.text += '\nFunkin'
 
 
 		}
