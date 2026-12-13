@@ -66,9 +66,9 @@ class IntroSubstate extends MusicBeatSubstate
 		{
 
 			case 2:
-				createCoolText(['Funkin Crew Inc', 'Shadow Mario', 'mikolka9144', 'HRK.EXEX']);
+				createCoolText(['Funkin Crew Inc', 'Shadow Mario', 'mikolka9144', 'HRK.EXEX','MrBlue_OFC']);
 			case 4:
-				addMoreText('present');
+				addMoreText('presents');
 			case 5:
 				deleteCoolText();
 			case 6:
@@ -91,6 +91,7 @@ class IntroSubstate extends MusicBeatSubstate
 				addMoreText('Night');
 			case 16:
 				addMoreText('Funkin'); // credTextShit.text += '\nFunkin';
+			case 17: addMoreText('eu sou o batman :0'
 
 
 		}
