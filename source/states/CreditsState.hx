@@ -41,6 +41,10 @@ class CreditsState extends MusicBeatState
 		#end
 
 		var defaultList:Array<Array<String>> = [ //Name - Icon name - Description - Link - BG Color
+			['AEX-Engine Team'],
+            ['MrBlue',	'mrblue',	'Criador da AEX-Slice/AEX-Engine, baseada na H-Slice + JS Engine',	'',	'2e86ff'],
+            ['Claude (IA da Anthropic)',	'claude',	'Ajudou a achar o erro e a configurar o build do Android',	'',	'7e57c2'],
+            [""],
 			['H-Slice + JS Engine Team'],
 			['HRK.EXEX',			'hrk',				'Main Developer and Founder of H-Slice + JS Engine',				'https://www.youtube.com/@hk.3x3x2nd3',		'1890ff'],
 			['Jordan Santiago',			'jor',				'Co-Developer of H-Slice + JS Engine',				'https://www.youtube.com/@JordanSantiago',		'1890ff'],
