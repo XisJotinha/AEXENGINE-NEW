@@ -6,6 +6,7 @@ import openfl.events.Event;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
 import openfl.text.TextFormatAlign;
+import states.PlayState;
 
 class FPSBg extends Sprite
 {
@@ -15,6 +16,7 @@ class FPSBg extends Sprite
 	var renderText:TextField;
 	var gcText:TextField;
 	var recordText:TextField;
+	var thearchyText:TextField;
 	var isShow:Bool = false;
 	public var offsetY:Float = 0;
 	public var offsetX:Float = 0;
@@ -41,9 +43,9 @@ class FPSBg extends Sprite
 	{
 		super();
 
-		// caixa preta com 60% de opacidade
+		// caixa cinza com 60% de opacidade
 		bgCard = new Sprite();
-		bgCard.graphics.beginFill(0x000000, 0.6);
+		bgCard.graphics.beginFill(0x9E9E9E, 0.6);
 		bgCard.graphics.drawRect(0, 0, CARD_W, CARD_H);
 		bgCard.graphics.endFill();
 		addChild(bgCard);
@@ -84,6 +86,15 @@ class FPSBg extends Sprite
 		recordText.visible = false;
 		addChild(recordText);
 
+		// aviso de música Thearchy (topo, à direita)
+		thearchyText = makeText(14, TextFormatAlign.RIGHT);
+		thearchyText.width = 190;
+		thearchyText.x = CARD_W - 190 - 6;
+		thearchyText.y = 4;
+		thearchyText.text = "THEARCHY OVERKILL!!!1!1!1";
+		thearchyText.visible = false;
+		addChild(thearchyText);
+
 		addEventListener(Event.ENTER_FRAME, onFrame);
 	}
 
@@ -122,6 +133,14 @@ class FPSBg extends Sprite
 		var t:Float = Lib.getTimer();
 		var labelX:Float = CARD_W - LABEL_W - 6;
 		var row:Int = 0;
+
+		// só aparece jogando uma música com "thearchy" no nome
+		var song = PlayState.SONG;
+		var isThearchy:Bool = Std.isOfType(FlxG.state, PlayState)
+			&& song != null
+			&& song.song.toLowerCase().indexOf("thearchy") != -1;
+		thearchyText.visible = isThearchy;
+		if (isThearchy) row++; // os outros avisos descem uma linha
 
 		// "Renderizando" <-> "Renderizando notas..." a cada 0,3 segundo
 		renderText.visible = showRender;
@@ -162,9 +181,9 @@ class FPSBg extends Sprite
 
 	public inline function relocate(X:Float, Y:Float, isWide:Bool = false)
 	{
-		// pequena folga em volta do texto do contador
-		offsetX = -8;
-		offsetY = -4;
+		// caixa encostada no canto do jogo, sem cortar
+		offsetX = 0;
+		offsetY = 0;
 
 		if (isWide) {
 			x = X + offsetX; y = Y + offsetY;
