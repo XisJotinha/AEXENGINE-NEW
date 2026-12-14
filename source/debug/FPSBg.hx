@@ -24,7 +24,7 @@ class FPSBg extends Sprite
 
 		// caixa cinza
 		bgCard = new Sprite();
-		bgCard.graphics.beginFill(0x9E9E9E, 1);
+		bgCard.graphics.beginFill(0x000000, 0.5);
 		bgCard.graphics.drawRect(0, 0, CARD_W, CARD_H);
 		bgCard.graphics.endFill();
 		addChild(bgCard);
