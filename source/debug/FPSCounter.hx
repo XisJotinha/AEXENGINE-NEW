@@ -75,7 +75,7 @@ class FPSCounter extends TextField
 			os = 'OS: ${LimeSystem.platformName}' #if cpp + ' ${getArch() != 'Unknown' ? getArch() : ''}' #end + ' - ${LimeSystem.platformVersion}';
 
 		#if cpp archName = getArch(); #end
-		if (archName == '' || archName == 'Unknown') archName = LimeSystem.platformName;
+		if (archName == 'Unknown') archName = '';
 
 		positionFPS(defineX, defineY, ClientPrefs.data.wideScreen);
 
@@ -126,6 +126,14 @@ class FPSCounter extends TextField
 		deltaTimeout = 0.0;
 	}
 
+	// formata bytes como 1.113gb ou 650mb
+	function fmtMem(bytes:Float):String
+	{
+		var mb:Float = bytes / 1048576;
+		if (mb >= 1024) return Std.string(Math.round(mb / 1024 * 1000) / 1000) + 'gb';
+		return Std.string(Math.round(mb)) + 'mb';
+	}
+
 	// so people can override it in hscript
 	var fpsStr:String = "";
 	
@@ -135,22 +143,21 @@ class FPSCounter extends TextField
 	public dynamic function updateText(deltaTime:Float) {
 		if (ClientPrefs.data.ffmpegMode) {
 			targetFPS = CoolUtil.fillNumber(ClientPrefs.data.targetFPS, FlxMath.minInt(4, Std.string(ClientPrefs.data.targetFPS).length+1), 32, false);
-			fpsStr = 'FPS:$targetFPS - RENDERING${MemoryUtil.isGcEnabled ? "" : " / No GC"}';
+			fpsStr = 'FPS: $targetFPS\n';
 		} else {
-			realFPS = CoolUtil.fillNumber(deltaTime, FlxMath.minInt(4, Std.string(deltaTime).length+1), 32, false);
-			avgFPS = CoolUtil.fillNumber(currentFPS, FlxMath.minInt(4, Std.string(currentFPS).length+1), 32, false);
-			fpsStr = 'FPS:$realFPS |$avgFPS${MemoryUtil.isGcEnabled ? '' : " / No GC"}';
+			fpsStr = 'FPS: $currentFPS\n';
 		}
 
-		fpsStr += '${ClientPrefs.data.worldRecordMode ? " / WR Mode" : ""}\n';
-		
 		if (ClientPrefs.data.showMemory) {
-			fpsStr += 'MEMÓRIA: ${CoolUtil.formatBytes(Memory.getCurrentUsage(), 1, true)} / ${CoolUtil.formatBytes(Gc.memInfo64(Gc.MEM_INFO_USAGE), 1, true)}';
-			if (ClientPrefs.data.showPeakMemory) fpsStr += ' / ${CoolUtil.formatBytes(Memory.getPeakUsage(), 1, true)}';
+			fpsStr += 'MEMÓRIA: ${fmtMem(Memory.getCurrentUsage())}/${fmtMem(Gc.memInfo64(Gc.MEM_INFO_USAGE))}';
 			fpsStr += '\n';
 		}
 
-		if (Main.fpsBg != null) Main.fpsBg.setArch(ClientPrefs.data.showOS ? archName : '');
+		if (Main.fpsBg != null)
+		{
+			Main.fpsBg.setArch(archName);
+			Main.fpsBg.setStatus(ClientPrefs.data.ffmpegMode, !MemoryUtil.isGcEnabled, ClientPrefs.data.worldRecordMode);
+		}
 
 		text = fpsStr;
 
