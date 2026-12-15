@@ -1,6 +1,9 @@
 package mikolka.vslice.ui.disclaimer;
 
+import flixel.FlxSprite;
 import flixel.FlxState;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
 
 class OutdatedState extends WarningState
 {
@@ -26,20 +29,13 @@ class OutdatedState extends WarningState
 
 class FlashingState extends WarningState
 {
+	var epa:FlxSprite;
+	var aviso:FlxSprite;
+
 	public function new(nextState:FlxState)
 	{
-		final enter:String = controls.mobileC ? 'A' : 'ENTER';
-		final escape:String = controls.mobileC ? 'B' : 'ESCAPE';
-
-		var text:StringBuf = new StringBuf();
-		
-		text.add("Hey, watch out!\n");
-		text.add("This Mod contains some flashing lights!\n");
-		text.add('Press $enter to disable them now or go to Options Menu.\n');
-		text.add('Press $escape to ignore this message.\n\n');
-		text.add("You've been warned!");
-
-		super(text.toString(), () ->
+		// o texto é vazio porque agora o aviso é feito com as imagens
+		super("", () ->
 		{
 			#if LEGACY_PSYCH
 			ClientPrefs.flashing = false;
@@ -48,5 +44,46 @@ class FlashingState extends WarningState
 			#end
 			ClientPrefs.saveSettings();
 		}, null, nextState);
+	}
+
+	override function create()
+	{
+		super.create(); // fundo preto, botões A/B e a lógica de sair
+		warnText.visible = false;
+
+		epa = new FlxSprite(0, 0, Paths.image('epa'));
+		aviso = new FlxSprite(0, 0, Paths.image('aviso'));
+
+		for (s in [epa, aviso])
+		{
+			s.setGraphicSize(FlxG.width, FlxG.height);
+			s.updateHitbox();
+			s.screenCenter();
+			s.antialiasing = ClientPrefs.data.antialiasing;
+			add(s);
+		}
+
+		// "EPA!" começa no meio da tela e sobe; o texto aparece com fade
+		var yFinal:Float = epa.y;
+		epa.y = yFinal + 150 * (FlxG.height / 720);
+		aviso.alpha = 0;
+
+		FlxTween.tween(epa, {y: yFinal}, 0.4, {startDelay: 0.5, ease: FlxEase.cubeOut});
+		FlxTween.tween(aviso, {alpha: 1}, 0.4, {startDelay: 0.5, ease: FlxEase.cubeOut});
+	}
+
+	override function update(elapsed:Float)
+	{
+		var jaSaiu:Bool = leftState;
+		super.update(elapsed);
+
+		// ao apertar A ou B, as imagens somem com fade
+		if (!jaSaiu && leftState)
+		{
+			FlxTween.cancelTweensOf(epa);
+			FlxTween.cancelTweensOf(aviso);
+			FlxTween.tween(epa, {alpha: 0}, 0.5);
+			FlxTween.tween(aviso, {alpha: 0}, 0.5);
+		}
 	}
 }
