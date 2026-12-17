@@ -1006,6 +1006,10 @@ class PlayState extends MusicBeatState
 		currSus.resize(8); prevSus.resize(8);
 
 		if (limitNotes == 0) limitNotes = 2147483647;
+		ChartGuard.userMaxNotes = limitNotes;
+		ChartGuard.checkLastCrash();
+		ChartGuard.begin(songName + '-' + Difficulty.getString());
+		limitNotes = Std.int(Math.min(limitNotes, ChartGuard.maxNotes));
 
 		var diff = ClientPrefs.data.noteOffset;
 		if (Conductor.songPosition - diff < startOnTime && startOnTime > 0) {
@@ -2454,6 +2458,8 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		ChartGuard.update(elapsed);
+		if (ChartGuard.lite && limitNotes > ChartGuard.maxNotes) limitNotes = ChartGuard.maxNotes;
 		// Pre Render Image
 		if (preshot) renderFrame();
 
@@ -5461,6 +5467,7 @@ class PlayState extends MusicBeatState
 
 	override function destroy()
 	{
+		ChartGuard.end();
 		if (psychlua.CustomSubstate.instance != null)
 		{
 			closeSubState();
