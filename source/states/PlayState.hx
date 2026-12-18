@@ -2004,6 +2004,7 @@ class PlayState extends MusicBeatState
 						noteData: noteColumn
 					};
 					if (skipGhostNotes && (swagNote.density == null || swagNote.density > 1)) swagNote.density = 1;
+					if (songNotes.length > 4 && Std.isOfType(songNotes[4], Float) && ghostDensity && !worldRecordMode) swagNote.density = songNotes[4]; // merged by SongJson mega mode
 
 					if (Std.isOfType(songNotes[3], String))
 						swagNote.noteType = songNotes[3];
