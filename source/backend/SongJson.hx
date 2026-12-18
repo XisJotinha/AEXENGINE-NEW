@@ -61,11 +61,47 @@ class SongJson {
 		this.str = str;
 		this.pos = 0;
 		this.bracketMode = 0;
+		strLen = str.length;
+		mega = autoMega && !ClientPrefs.data.worldRecordMode && strLen >= megaSize;
+		megaRange = Math.max(ClientPrefs.data.ghostRange, megaGhostRange);
+		megaMode = mega;
+		megaRemoved = 0;
 	}
 
 	var prepareSkipMode:Bool = false;
 	var skipMode:Bool = false;
 	var skipDone:Bool = false;
+
+	// ===================== MEGA CHART MODE (added) =====================
+	// When the chart text is huge, "sectionNotes" is read by a lightweight reader:
+	// notes that are merged (same lane, closer than the ghost range) are never allocated,
+	// and the merged amount is stored in the kept note as [time, lane, sustain, null, density].
+	// Charts smaller than megaSize are parsed exactly like before.
+	public static var autoMega:Bool = true;                 // false = old behaviour for every chart
+	public static var megaSize:Int = 8 * 1024 * 1024;       // chart text size (chars) that turns the mega mode on
+	public static var megaGhostRange:Float = 1.0;           // minimum ghost range (ms) used in the mega mode
+	public static var megaMode:Bool = false;                // true if the last parsed chart used the mega mode
+	public static var megaRemoved:Int = 0;                  // notes merged in the last parsed chart
+	public static var megaLog:Bool = false;                  // true = print a [MEGA CHART] line in the console (never drawn on screen)
+
+	var mega:Bool = false;
+	var megaRange:Float = 1.0;
+	var strLen:Int = 0;
+	var megaLast:Vector<Float> = new Vector<Float>(8, 0.0);
+	var megaKept:Vector<Array<Dynamic>> = new Vector<Array<Dynamic>>(8, null);
+	var megaSecCnt:Int = 0;
+	var numF:Float = 0;
+	var numPoint:Bool = false;
+	var mT:Float = 0;
+	var mL:Float = 0;
+	var mS:Float = 0;
+	var mP0:Bool = false;
+	var mP1:Bool = false;
+	var mP2:Bool = false;
+	var mLane:Int = 0;
+	var mSave:Int = 0;
+	var mKept:Array<Dynamic> = null;
+	// ===================================================================
 
 	function doParse():Dynamic {
 		var result = parseRec();
@@ -79,6 +115,7 @@ class SongJson {
 			}
 		}
 		if (log) Sys.print("\n");
+		if (mega && log && megaLog) Sys.println('[MEGA CHART] big chart detected, merged notes: $megaRemoved (ghost range ${megaRange}ms)');
 		return result;
 	}
 	
@@ -170,7 +207,7 @@ class SongJson {
 							case ':'.code:
 								if (field == null)
 									invalidChar();
-								Reflect.setField(obj[objLayer], field, parseRec());
+								Reflect.setField(obj[objLayer], field, (mega && field == "sectionNotes") ? parseSectionNotes() : parseRec());
 								field = null;
 								comma = true;
 							case ','.code:
@@ -253,6 +290,159 @@ class SongJson {
 			}
 		}
 	}
+
+	// ===================== MEGA CHART MODE (added) =====================
+	// Reads one "sectionNotes" array (the '[' is not consumed yet).
+	function parseSectionNotes():Dynamic {
+		while (true) {
+			c = nextChar();
+			if (c == ' '.code || c == '\r'.code || c == '\n'.code || c == '\t'.code) continue;
+			break;
+		}
+		if (c != '['.code) {
+			pos--;
+			return parseRec();
+		}
+
+		var list:Array<Dynamic> = [];
+		var state:Int = 0; // 0 = start, 1 = after a note, 2 = after a comma
+		megaSecCnt = 0;
+
+		while (true) {
+			c = nextChar();
+			switch (c) {
+				case ' '.code, '\r'.code, '\n'.code, '\t'.code:
+				// loop
+				case ']'.code:
+					if (state == 2) invalidChar();
+					comma = null;
+					return list;
+				case ','.code:
+					if (state == 1) state = 2 else invalidChar();
+				default:
+					if (state == 1) invalidChar();
+					showProgress();
+					pos--;
+					megaNote(list);
+					state = 1;
+			}
+		}
+	}
+
+	// Reads one note. Plain "[time, lane, sustain]" notes are merged like PlayState's ghost note cleaner does
+	// (per lane, the first note of every section is never merged). Anything else is parsed normally.
+	function megaNote(list:Array<Dynamic>):Void {
+		mSave = pos;
+		if (megaFastNote()) {
+			mLane = Std.int(mL);
+			if (megaSecCnt != 0 && mLane >= 0 && mLane < 8) {
+				if (Math.abs(megaLast[mLane] - mT) <= megaRange) {
+					++megaRemoved;
+					mKept = megaKept[mLane];
+					if (mKept != null) {
+						if (mKept.length < 5) {
+							mKept[3] = null;
+							mKept[4] = 2;
+						} else {
+							var dens:Float = mKept[4];
+							mKept[4] = dens + 1;
+						}
+					}
+					return;
+				}
+				megaLast[mLane] = mT;
+			}
+			var note:Array<Dynamic> = [boxNum(mT, mP0), boxNum(mL, mP1), boxNum(mS, mP2)];
+			if (mLane >= 0 && mLane < 8) megaKept[mLane] = note;
+			list.push(note);
+			++megaSecCnt;
+		} else {
+			pos = mSave;
+			list.push(parseRec());
+			++megaSecCnt;
+		}
+	}
+
+	function boxNum(f:Float, point:Bool):Dynamic {
+		if (point) return f;
+		var i:Int = Std.int(f);
+		return if (i == f) i else f;
+	}
+
+	function megaWs():Void {
+		var cc:Int;
+		while (pos < strLen) {
+			cc = StringTools.fastCodeAt(str, pos);
+			if (cc == ' '.code || cc == '\r'.code || cc == '\n'.code || cc == '\t'.code) pos++;
+			else break;
+		}
+	}
+
+	// "[number, number, number]" only. Returns false for anything else (the caller rewinds).
+	function megaFastNote():Bool {
+		if (nextChar() != '['.code) return false;
+		if (!megaNum()) return false;
+		mT = numF; mP0 = numPoint;
+		megaWs();
+		if (nextChar() != ','.code) return false;
+		if (!megaNum()) return false;
+		mL = numF; mP1 = numPoint;
+		megaWs();
+		if (nextChar() != ','.code) return false;
+		if (!megaNum()) return false;
+		mS = numF; mP2 = numPoint;
+		megaWs();
+		return nextChar() == ']'.code;
+	}
+
+	// Simple decimal numbers only (no exponent, up to 15 digits). Anything odd returns false.
+	function megaNum():Bool {
+		megaWs();
+		var p:Int = pos;
+		var neg:Bool = false;
+		var cc:Int;
+		if (p < strLen && StringTools.fastCodeAt(str, p) == '-'.code) {
+			neg = true;
+			++p;
+		}
+		var ip:Float = 0;
+		var digits:Int = 0;
+		while (p < strLen) {
+			cc = StringTools.fastCodeAt(str, p);
+			if (cc < '0'.code || cc > '9'.code) break;
+			ip = ip * 10 + (cc - '0'.code);
+			++p;
+			++digits;
+		}
+		if (digits == 0 || digits > 15) return false;
+		var pt:Bool = false;
+		if (p < strLen && StringTools.fastCodeAt(str, p) == '.'.code) {
+			pt = true;
+			++p;
+			var fp:Float = 0;
+			var sc:Float = 1;
+			var fd:Int = 0;
+			while (p < strLen) {
+				cc = StringTools.fastCodeAt(str, p);
+				if (cc < '0'.code || cc > '9'.code) break;
+				fp = fp * 10 + (cc - '0'.code);
+				sc *= 10;
+				++p;
+				++fd;
+			}
+			if (fd == 0 || fd > 15) return false;
+			ip += fp / sc;
+		}
+		if (p < strLen) {
+			cc = StringTools.fastCodeAt(str, p);
+			if (cc == 'e'.code || cc == 'E'.code) return false;
+		}
+		pos = p;
+		numF = neg ? -ip : ip;
+		numPoint = pt;
+		return true;
+	}
+	// ===================================================================
 
 	function showProgress(force:Bool = false) {
 		if (force || Timer.stamp() - time > 0.01) {
