@@ -765,6 +765,9 @@ class PlayState extends MusicBeatState
 			timeTxt.y += 3;
 		}
 
+		ChartGuard.userMaxNotes = (limitNotes == 0) ? 2147483647 : limitNotes;
+		ChartGuard.checkLastCrash();
+		ChartGuard.begin(songName + '-' + Difficulty.getString());
 		generateSong();
 		canResync = true;
 
@@ -1006,9 +1009,6 @@ class PlayState extends MusicBeatState
 		currSus.resize(8); prevSus.resize(8);
 
 		if (limitNotes == 0) limitNotes = 2147483647;
-		ChartGuard.userMaxNotes = limitNotes;
-		ChartGuard.checkLastCrash();
-		ChartGuard.begin(songName + '-' + Difficulty.getString());
 		limitNotes = Std.int(Math.min(limitNotes, ChartGuard.maxNotes));
 
 		var diff = ClientPrefs.data.noteOffset;
