@@ -6,7 +6,7 @@ xsi:schemaLocation="http://lime.openfl.org/project/1.0.4 http://lime.openfl.org/
 	<!-- _________________________ Application Settings _________________________ -->
 	<app unless="PROFILE_BUILD || mobile" title="Friday Night Funkin': H-Slice+JS (HRK Engine Redux)" file="H-Slice+JS" packageName="com.hrek.hexex.hslice" package="com.hrek.hexex.hslice" main="Main" version="0.2" company="hrek-hexex" />
 	<app if="PROFILE_BUILD" title="H-Slice+JS Engine Profiling build" file="H-Slice+JS" packageName="com.hrek.hexex.testHslice" package="com.hrek.hexex.testHslice" main="Main" version="0.2"  company="hrek-hexex" />
-	<app if="mobile" unless="PROFILE_BUILD" title="AEX Engine - DEMO" file="AEX-Engine" packageName="com.mrblueaexengine" package="com.mrblueaexengine" main="Main" version="0.2"  company="hrek-hexex" />
+	<app if="mobile" unless="PROFILE_BUILD" title="AEX Engine" file="AEX-Engine" packageName="com.mrblueaexengine" package="com.mrblueaexengine" main="Main" version="0.2"  company="hrek-hexex" />
 
 	<!--Switch Export with Unique ApplicationID and Icon-->
 	<set name="APP_ID" value="0x0100f6c013bbc000" />
