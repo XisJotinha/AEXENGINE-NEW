@@ -6,6 +6,7 @@ import backend.WeekData;
 import mikolka.funkin.custom.mobile.MobileScaleMode;
 import mikolka.compatibility.VsliceOptions;
 import flixel.input.keyboard.FlxKey;
+import flixel.text.FlxText;
 import flixel.graphics.frames.FlxAtlasFrames;
 import flixel.graphics.frames.FlxFrame;
 import flixel.util.FlxDirectionFlags;
@@ -47,8 +48,8 @@ class TitleState extends MusicBeatState
 
 	var enterTimer:FlxTimer;
 
-	var titleTextColors:Array<FlxColor> = [0xFF33FFFF, 0xFF3333CC];
-	var titleTextAlphas:Array<Float> = [1, .64];
+	var titleTextColors:Array<FlxColor> = [0xFFFFFFFF, 0xFFB8B8D0];
+	var titleTextAlphas:Array<Float> = [1, .7];
 
 	#if TITLE_SCREEN_EASTER_EGG
 	final easterEggKeys:Array<String> = ['SHADOW', 'RIVEREN', 'BBPANZU', 'PESSY'];
@@ -76,7 +77,17 @@ class TitleState extends MusicBeatState
 	var logoBl:FlxSprite;
 	var gfDance:FlxSprite;
 	var danceLeft:Bool = false;
-	var titleText:FlxSprite;
+	var titleText:FlxText;
+	var titleBand:FlxSprite;
+
+	// AEX: BPM da musica da tela de inicio (o pulso do logo e do texto segue ele).
+	// Se usar a freakyMenu original, troque para 102.
+	static inline var titleBPM:Float = 120;
+	#if mobile
+	var enterLabel:String = 'Toque pra iniciar';
+	#else
+	var enterLabel:String = 'Aperte Enter';
+	#end
 	var swagShader:ColorSwap = null;
 	var busy:Bool = false;
 
@@ -90,67 +101,50 @@ class TitleState extends MusicBeatState
 			FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
 
 		var cutout_size = MobileScaleMode.gameCutoutSize.x / 2.5;
+		// AEX: fundo da tela de inicio (images/titleBG.png). Se nao existir, usa cor lisa.
+		var titleBG:FlxSprite;
+		if (Paths.fileExists('images/titleBG.png', IMAGE))
+		{
+			titleBG = new FlxSprite().loadGraphic(Paths.image('titleBG'));
+			titleBG.setGraphicSize(FlxG.width, FlxG.height);
+			titleBG.updateHitbox();
+			titleBG.screenCenter();
+		}
+		else
+			titleBG = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF20204A);
+		titleBG.antialiasing = VsliceOptions.ANTIALIASING;
+		add(titleBG);
+
 		loadJsonData();
 		#if TITLE_SCREEN_EASTER_EGG easterEggData(); #end
+		musicBPM = titleBPM; // sobrescreve o bpm do gfDanceTitle.json
 		Conductor.bpm = musicBPM;
 
-		logoBl = new FlxSprite(logoPosition.x+cutout_size, logoPosition.y);
+		// AEX: logo pulsando (spritesheet logoBumpin: 6 quadros em 0,5 s = 120 BPM)
+		logoBl = new FlxSprite();
 		logoBl.frames = Paths.getSparrowAtlas('logoBumpin');
 		logoBl.antialiasing = VsliceOptions.ANTIALIASING;
-
-		logoBl.animation.addByPrefix('bump', 'logo bumpin', 24, false);
+		logoBl.animation.addByPrefix('bump', 'logo bumpin', 12, false);
 		logoBl.animation.play('bump');
+		logoBl.scale.set(0.667, 0.667); // arte feita em 1920x1080, jogo em 1280x720
 		logoBl.updateHitbox();
+		logoBl.screenCenter();
+		logoBl.y -= 14;
 
-		gfDance = new FlxSprite(gfPosition.x+cutout_size, gfPosition.y);
-		gfDance.antialiasing = VsliceOptions.ANTIALIASING;
+		// AEX: faixa escura + texto "Aperte Enter"
+		titleBand = new FlxSprite(0, FlxG.height * 0.8).makeGraphic(FlxG.width, Std.int(FlxG.height * 0.2), 0xB3000000);
+
+		titleText = new FlxText(0, 0, FlxG.width, enterLabel, 46);
+		titleText.setFormat(Paths.font('vcr.ttf'), 46, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		titleText.borderSize = 2;
+		titleText.antialiasing = VsliceOptions.ANTIALIASING;
+		titleText.screenCenter(X);
+		titleText.y = FlxG.height * 0.9 - titleText.height / 2;
+		newTitle = true; // liga o piscar suave do texto no update()
 
 		if (VsliceOptions.SHADERS)
 		{
 			swagShader = new ColorSwap();
-			gfDance.shader = swagShader.shader;
-			logoBl.shader = swagShader.shader;
-		}
-
-		gfDance.frames = Paths.getSparrowAtlas(characterImage);
-		if (!useIdle)
-		{
-			gfDance.animation.addByIndices('danceLeft', animationName, danceLeftFrames, "", 24, false);
-			gfDance.animation.addByIndices('danceRight', animationName, danceRightFrames, "", 24, false);
-			gfDance.animation.play('danceRight');
-		}
-		else
-		{
-			gfDance.animation.addByPrefix('idle', animationName, 24, false);
-			gfDance.animation.play('idle');
-		}
-
-		var animFrames:Array<FlxFrame> = [];
-		titleText = new FlxSprite(enterPosition.x+cutout_size, enterPosition.y);
-		titleText.frames = Paths.getSparrowAtlas('titleEnter');
-		@:privateAccess try
-		{
-			titleText.animation.findByPrefix(animFrames, "ENTER IDLE");
-			titleText.animation.findByPrefix(animFrames, "ENTER FREEZE");
-		}
-		catch(e) { Eseq.p('[WARN] The game failed to find the animations for the title screen text...');}
-
-		if (newTitle = animFrames.length > 0)
-		{
-			titleText.animation.addByPrefix('idle', "ENTER IDLE", 24);
-			titleText.animation.addByPrefix('press', VsliceOptions.FLASHBANG ? "ENTER PRESSED" : "ENTER FREEZE", 24);
-		}
-		else
-		{
-			titleText.animation.addByPrefix('idle', "Press Enter to Begin", 24);
-			titleText.animation.addByPrefix('press', "ENTER PRESSED", 24);
-		}
-		titleText.animation.play('idle');
-		titleText.updateHitbox();
-
-		if (swagShader != null)
-		{
-			gfDance.shader = swagShader.shader;
 			logoBl.shader = swagShader.shader;
 			titleText.shader = swagShader.shader;
 		}
@@ -159,9 +153,9 @@ class TitleState extends MusicBeatState
 		logo.antialiasing = VsliceOptions.ANTIALIASING;
 		logo.screenCenter();
 
-		add(gfDance);
-		add(logoBl); // FNF Logo
-		add(titleText); // "Press Enter to Begin" text
+		add(logoBl); // logo AEX
+		add(titleBand);
+		add(titleText); // "Aperte Enter"
 
 		if (initialized)
 			skipIntro();
@@ -342,7 +336,11 @@ class TitleState extends MusicBeatState
 				titleText.alpha = 1;
 
 				if (titleText != null)
-					titleText.animation.play('press');
+				{
+					FlxTween.cancelTweensOf(titleText.scale);
+					titleText.scale.set(1.15, 1.15);
+					FlxTween.tween(titleText.scale, {x: 1, y: 1}, 0.4, {ease: FlxEase.quadOut});
+				}
 
 				FlxG.camera.flash(VsliceOptions.FLASHBANG ? FlxColor.WHITE : 0x4CFFFFFF, 1);
 				FlxG.sound.play(Paths.sound('confirmMenu'), 0.7 * ClientPrefs.data.sfxVolume);
@@ -452,6 +450,13 @@ class TitleState extends MusicBeatState
 
 		if (logoBl != null)
 			logoBl.animation.play('bump', true);
+
+		if (titleText != null && skippedIntro && !transitioning)
+		{
+			FlxTween.cancelTweensOf(titleText.scale);
+			titleText.scale.set(1.08, 1.08);
+			FlxTween.tween(titleText.scale, {x: 1, y: 1}, 0.3, {ease: FlxEase.quadOut});
+		}
 
 		if (gfDance != null)
 		{
