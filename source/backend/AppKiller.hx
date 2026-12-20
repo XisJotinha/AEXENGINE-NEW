@@ -29,8 +29,11 @@ class AppKiller
 {
 	public static var enabled:Bool = true;
 
-	/** Caminho do rish (copie rish e rish_shizuku.dex do Shizuku pra essa pasta). */
+	/** Onde a AEX guarda o rish (pasta privada; é copiado sozinho, você não mexe aqui). */
 	public static var rishPath:String = "/data/data/com.mrblueaex/files/rish";
+
+	/** Pasta onde VOCÊ coloca os 2 arquivos exportados pelo Shizuku (rish e rish_shizuku.dex). */
+	public static var sourceDir:String = "/storage/emulated/0/Download/AEX-RISHTEST";
 
 	public static var ownPackage:String = "com.mrblueaex";
 	public static var maxKills:Int = 8;
@@ -57,6 +60,7 @@ class AppKiller
 		if (!checked)
 		{
 			checked = true;
+			installRish();
 			var out = shell("id");
 			works = out.indexOf("uid=2000") != -1 || out.indexOf("uid=0") != -1;
 			trace('[AppKiller] ' + (works ? 'Shizuku/rish OK' : 'sem acesso (Shizuku não autorizado?)'));
@@ -98,6 +102,51 @@ class AppKiller
 		return RAMMonitor.read().availMB - startAvail;
 		#else
 		return 0;
+		#end
+	}
+
+	/**
+	 * Copia rish + rish_shizuku.dex de Download/AEX-RISHTEST pra pasta privada da AEX.
+	 * Só copia se ainda não estiver lá. O .dex fica somente-leitura (o Android 14+ exige).
+	 */
+	static function installRish():Void
+	{
+		#if sys
+		try
+		{
+			var dir = haxe.io.Path.directory(rishPath);
+			var dex = dir + "/rish_shizuku.dex";
+
+			if (sys.FileSystem.exists(rishPath) && sys.FileSystem.exists(dex))
+				return; // já instalado
+
+			var srcRish = sourceDir + "/rish";
+			var srcDex = sourceDir + "/rish_shizuku.dex";
+			if (!sys.FileSystem.exists(srcRish) || !sys.FileSystem.exists(srcDex))
+			{
+				trace('[AppKiller] Faltam arquivos em $sourceDir (precisa de rish e rish_shizuku.dex)');
+				return;
+			}
+
+			if (!sys.FileSystem.exists(dir))
+				sys.FileSystem.createDirectory(dir);
+
+			// se um dex antigo existir, ele está somente-leitura: apaga antes de copiar
+			if (sys.FileSystem.exists(dex))
+			{
+				Sys.command("chmod", ["600", dex]);
+				sys.FileSystem.deleteFile(dex);
+			}
+
+			sys.io.File.copy(srcRish, rishPath);
+			sys.io.File.copy(srcDex, dex);
+			Sys.command("chmod", ["400", dex]);
+			trace('[AppKiller] rish copiado de $sourceDir');
+		}
+		catch (e:Dynamic)
+		{
+			trace('[AppKiller] Erro ao copiar o rish: $e');
+		}
 		#end
 	}
 
