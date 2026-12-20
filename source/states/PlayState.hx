@@ -23,6 +23,7 @@ import mikolka.stages.EventLoader;
 import backend.Highscore;
 import backend.WeekData;
 import backend.Song;
+import backend.MemoryGuard;
 import backend.Rating;
 import flixel.FlxBasic;
 import flixel.FlxObject;
@@ -768,6 +769,7 @@ class PlayState extends MusicBeatState
 		ChartGuard.userMaxNotes = (limitNotes == 0) ? 2147483647 : limitNotes;
 		ChartGuard.checkLastCrash();
 		ChartGuard.begin(songName + '-' + Difficulty.getString());
+		MemoryGuard.init();
 		generateSong();
 		canResync = true;
 
@@ -2461,6 +2463,7 @@ class PlayState extends MusicBeatState
 	{
 		ChartGuard.update(elapsed);
 		if (ChartGuard.lite && limitNotes > ChartGuard.maxNotes) limitNotes = ChartGuard.maxNotes;
+		MemoryGuard.update(elapsed);
 		// Pre Render Image
 		if (preshot) renderFrame();
 
@@ -5469,6 +5472,7 @@ class PlayState extends MusicBeatState
 	override function destroy()
 	{
 		ChartGuard.end();
+		MemoryGuard.stop();
 		if (psychlua.CustomSubstate.instance != null)
 		{
 			closeSubState();
