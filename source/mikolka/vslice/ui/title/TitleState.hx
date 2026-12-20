@@ -75,6 +75,12 @@ class TitleState extends MusicBeatState
 	}
 
 	var logoBl:FlxSprite;
+	var logoTime:Float = 0; // AEX: tempo do balanço do logo
+
+	// AEX: balanço do logo (igual ao efeito Balanço do editor de vídeo)
+	static inline var logoSwayFreq:Float = 2; // Hz (ciclos por segundo)
+	static inline var logoSwayA1:Float = -20; // Ângulo 1
+	static inline var logoSwayA2:Float = 20; // Ângulo 2
 	var gfDance:FlxSprite;
 	var danceLeft:Bool = false;
 	var titleText:FlxText;
@@ -84,7 +90,7 @@ class TitleState extends MusicBeatState
 	// Se usar a freakyMenu original, troque para 102.
 	static inline var titleBPM:Float = 120;
 	#if mobile
-	var enterLabel:String = 'Toque pra iniciar';
+	var enterLabel:String = 'Toque';
 	#else
 	var enterLabel:String = 'Aperte Enter';
 	#end
@@ -120,11 +126,11 @@ class TitleState extends MusicBeatState
 		musicBPM = titleBPM; // sobrescreve o bpm do gfDanceTitle.json
 		Conductor.bpm = musicBPM;
 
-		// AEX: logo pulsando (spritesheet logoBumpin: 6 quadros em 0,5 s = 120 BPM)
+		// AEX: logo pulsando (spritesheet logoBumpin: 4 quadros a 4 FPS, em loop) + balanço no update()
 		logoBl = new FlxSprite();
 		logoBl.frames = Paths.getSparrowAtlas('logoBumpin');
 		logoBl.antialiasing = VsliceOptions.ANTIALIASING;
-		logoBl.animation.addByPrefix('bump', 'logo bumpin', 12, false);
+		logoBl.animation.addByPrefix('bump', 'logo bumpin', 4, true);
 		logoBl.animation.play('bump');
 		logoBl.scale.set(0.667, 0.667); // arte feita em 1920x1080, jogo em 1280x720
 		logoBl.updateHitbox();
@@ -135,7 +141,7 @@ class TitleState extends MusicBeatState
 		titleBand = new FlxSprite(0, FlxG.height * 0.8).makeGraphic(FlxG.width, Std.int(FlxG.height * 0.2), 0xB3000000);
 
 		titleText = new FlxText(0, 0, FlxG.width, enterLabel, 46);
-		titleText.setFormat(Paths.font('vcr.ttf'), 46, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		titleText.setFormat(Paths.font('Rajdhani-Bold.ttf'), 46, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		titleText.borderSize = 2;
 		titleText.antialiasing = VsliceOptions.ANTIALIASING;
 		titleText.screenCenter(X);
@@ -436,6 +442,14 @@ class TitleState extends MusicBeatState
 		
 		if (controls.BACK) openfl.Lib.application.window.close();
 
+		// AEX: balanço do logo (vai e volta entre Ângulo 1 e Ângulo 2)
+		if (logoBl != null)
+		{
+			logoTime += elapsed;
+			var swayT:Float = 0.5 + 0.5 * Math.sin(logoTime * 2 * Math.PI * logoSwayFreq);
+			logoBl.angle = logoSwayA1 + (logoSwayA2 - logoSwayA1) * swayT;
+		}
+
 		super.update(elapsed);
 	}
 
@@ -447,9 +461,6 @@ class TitleState extends MusicBeatState
 	override function beatHit()
 	{
 		super.beatHit();
-
-		if (logoBl != null)
-			logoBl.animation.play('bump', true);
 
 		if (titleText != null && skippedIntro && !transitioning)
 		{
