@@ -115,8 +115,7 @@ class MemoryGuard
 	 * Fluxo completo quando um chart pesado chega (use no ChartGuard):
 	 *  1) mede a RAM e decide
 	 *  2) se não cabe: libera o que é da própria AEX
-	 *  3) se ainda não cabe: fecha os apps mais gulosos (via Shizuku)
-	 *  4) devolve OK / INCREMENTAL (use ChartStream) / DENY
+	 *  3) devolve OK / INCREMENTAL / DENY
 	 */
 	public static function prepareChart(path:String):ChartVerdict
 	{
@@ -139,18 +138,6 @@ class MemoryGuard
 		verdict = ChartMemoryCheck.check(path, i);
 		if (verdict == OK)
 			return OK;
-
-		// 2) apps de terceiros que mais gastam RAM
-		if (AppKiller.isAvailable())
-		{
-			trace('[MemoryGuard] Procurando apps que mais gastam RAM...');
-			var freed = AppKiller.freeUp(needMB + i.totalMB * 0.10);
-			trace('[MemoryGuard] Liberou ~${Std.int(freed)} MB');
-			i = RAMMonitor.read();
-			verdict = ChartMemoryCheck.check(path, i);
-		}
-		else
-			trace('[MemoryGuard] Sem Shizuku/rish: não dá pra fechar outros apps');
 
 		info = i;
 		trace('[MemoryGuard] Veredito final: $verdict | ${Std.int(i.availMB)} MB livres');
