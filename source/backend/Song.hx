@@ -153,7 +153,11 @@ class Song
 		_lastPath = Paths.json('$formattedFolder/$formattedSong');
 
 		if(NativeFileSystem.exists(_lastPath))
+		{
+			// AEX: confere a RAM antes de ler chart pesado (libera memória / fecha apps se precisar)
+			MemoryGuard.prepareChart(_lastPath);
 			rawData = NativeFileSystem.getContent(_lastPath);
+		}
 
 		return rawData != null ? parseJSON(rawData, jsonInput) : null;
 	}
