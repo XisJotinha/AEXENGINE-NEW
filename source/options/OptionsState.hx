@@ -21,6 +21,7 @@ class OptionsState extends MusicBeatState
 		'Adjust Delay and Combo',
 		#if desktop 'Video Rendering', #end
 		'Optimizations',
+		'Memory Options',
 		'Graphics',
 		'Visuals',
 		'Gameplay',
@@ -64,6 +65,8 @@ class OptionsState extends MusicBeatState
 			#end
 			case 'Optimizations':
 				openSubState(new options.OptimizeSettingsSubState());
+			case 'Memory Options':
+				openSubState(new options.MemoryOptionsSubState());
 			case 'Graphics':
 				openSubState(new options.GraphicsSettingsSubState());
 			case 'Visuals':
