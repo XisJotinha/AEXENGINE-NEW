@@ -5,7 +5,13 @@ on:
     branches: [master]
   push:
     branches: [developmentalist]
+    tags: ['*']
   workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão da release (ex: 0.0.2). Vazio = só compila'
+        required: false
+        type: string
 jobs:
   BuildCaches:
     name: ${{ matrix.name }}
@@ -16,12 +22,12 @@ jobs:
           - name: Desktop
             os: ubuntu-latest
             setupScript: sh ./setup/unix.sh
-            CACHE_NAME: H-Slice+JS.desktop-cache
+            CACHE_NAME: aex_cache.desktop-cache
 
           - name: Mobile
             os: ubuntu-latest
             setupScript: sh ./setup/mobile.sh
-            CACHE_NAME: H-Slice+JS.mobile-cache
+            CACHE_NAME: aex_cache.mobile-cache
     uses: ./.github/workflows/dependencies.yml
     with:
       os: ${{ matrix.os }}
@@ -36,8 +42,8 @@ jobs:
       exportPath: macos
       artifactName: H-Slice+JS_0.2.4_macos
       artifactPath: export/release/macos/bin/*
-      cachePath: H-Slice+JS.build-macos
-      cacheLibrariesPath: H-Slice+JS.mobile-cache
+      cachePath: aex_cache.build-macos
+      cacheLibrariesPath: aex_cache.mobile-cache
   BuildDesktop:
     name: ${{ matrix.name }}
     needs: BuildCaches
@@ -51,16 +57,16 @@ jobs:
             exportPath: windows
             artifactName: H-Slice+JS_0.2.4_windows
             artifactPath: export\release\windows\bin\*
-            cachePath: H-Slice+JS.build-windows
-            cacheLibrariesPath: H-Slice+JS.desktop-cache
+            cachePath: aex_cache.build-windows
+            cacheLibrariesPath: aex_cache.desktop-cache
           - name: Linux
             os: ubuntu-22.04
             buildArgs: linux
             exportPath: linux
             artifactName: H-Slice+JS_0.2.4_linux
             artifactPath: export/release/linux/bin/*
-            cachePath: H-Slice+JS.build-linux
-            cacheLibrariesPath: H-Slice+JS.desktop-cache
+            cachePath: aex_cache.build-linux
+            cacheLibrariesPath: aex_cache.desktop-cache
 
     uses: ./.github/workflows/build.yml
     with:
@@ -84,18 +90,18 @@ jobs:
             os: ubuntu-latest
             buildArgs: "android"
             exportPath: android
-            artifactName: H-Slice+JS_0.2.4_android
+            artifactName: aex_android
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
-            cachePath: H-Slice+JS.build-android
-            cacheLibrariesPath: H-Slice+JS.mobile-cache
+            cachePath: aex_cache.build-android
+            cacheLibrariesPath: aex_cache.mobile-cache
           - name: iOS
             os: macos-15
             buildArgs: "ios -nosign"
             exportPath: ios
             artifactName: H-Slice+JS_0.2.4_ios
             artifactPath: "export/release/ios/build/Release-iphoneos/*.ipa"
-            cachePath: H-Slice+JS.build-ios
-            cacheLibrariesPath: H-Slice+JS.mobile-cache
+            cachePath: aex_cache.build-ios
+            cacheLibrariesPath: aex_cache.mobile-cache
     uses: ./.github/workflows/build.yml
     secrets: inherit
     with:
@@ -107,3 +113,38 @@ jobs:
       artifactPath: ${{ matrix.artifactPath }}
       cachePath: ${{matrix.cachePath}}
       cacheLibrariesPath: ${{ matrix.cacheLibrariesPath }}
+
+  Release:
+    name: Release
+    needs: [BuildMacos, BuildDesktop, BuildMobile]
+    if: startsWith(github.ref, 'refs/tags/') || inputs.versao != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: out
+
+      - name: Zip and Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.versao || github.ref_name }}
+        run: |
+          # o upload de artefato perde a permissao de executar (Linux/macOS)
+          find out -path '*.app/Contents/MacOS/*' -type f -exec chmod +x {} +
+          find out/*linux -maxdepth 1 -type f ! -name '*.*' -exec chmod +x {} +
+
+          mkdir release
+          for dir in out/*/; do
+            name=$(basename "$dir")
+            (cd "$dir" && zip -qry "$GITHUB_WORKSPACE/release/Aex_Engine${TAG}_${name##*_}.zip" .)
+          done
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/*.zip --clobber
+          else
+            gh release create "$TAG" release/*.zip --target "$GITHUB_SHA" --title "AEX $TAG" --notes "AEX Engine $TAG" --prerelease
+          fi
