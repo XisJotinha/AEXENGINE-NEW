@@ -1,6 +1,7 @@
 package;
 
 import flixel.FlxG;
+import backend.ClientPrefs;
 import openfl.system.System;
 
 /**
@@ -46,7 +47,16 @@ class ChartGuard
 	/** Chame ao começar a música. Ex: begin(songName + '-' + difficulty) */
 	public static function begin(songKey:String):Void
 	{
-		if (!enabled) return;
+		// AEX: liga/desliga pela opção Memory Options > ChartGuard
+		enabled = ClientPrefs.data.chartGuard;
+		if (!enabled)
+		{
+			// desligado: não deixa o modo leve "preso" de uma música anterior
+			lite = false;
+			maxNotes = userMaxNotes;
+			key = null;
+			return;
+		}
 		key = songKey;
 		peakMB = 0;
 		timer = 0;
