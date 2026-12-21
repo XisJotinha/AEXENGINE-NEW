@@ -57,12 +57,17 @@ class MemoryGuard
 	static var timer:Float = 0;
 	static var interval:Float = 1.0; // consulta a cada 1s, não todo frame
 	static var recoveryCooldown:Float = 0;
+	static var recoveryRuns:Int = 0;
+	/** Máximo de limpezas durante uma música (cada uma roda o GC e pode dar um soluço). */
+	public static var maxRecoveryRuns:Int = 3;
 
 	public static function init():Void
 	{
+		enabled = ClientPrefs.data.memoryGuard;
 		state = NORMAL;
 		timer = 0;
 		recoveryCooldown = 0;
+		recoveryRuns = 0;
 		PerformanceMode.rememberOriginal();
 		RAMMonitor.read();
 		info = RAMMonitor.last;
@@ -119,6 +124,10 @@ class MemoryGuard
 	 */
 	public static function prepareChart(path:String):ChartVerdict
 	{
+		// opção desligada: não faz nada
+		if (!ClientPrefs.data.memoryGuard)
+			return OK;
+
 		// chart pequeno: nem gasta tempo lendo a RAM
 		if (ChartMemoryCheck.sizeMB(path) < ChartMemoryCheck.QUICK_SKIP_MB)
 			return OK;
@@ -195,12 +204,14 @@ class MemoryGuard
 
 	static function startRecovery():Void
 	{
-		if (recoveryCooldown > 0)
+		if (recoveryCooldown > 0 || recoveryRuns >= maxRecoveryRuns)
 			return; // evita ficar limpando em loop
+
+		recoveryRuns++;
 
 		state = RECOVERY;
 		MemoryRecovery.run();
-		recoveryCooldown = 5;
+		recoveryCooldown = 15;
 
 		// reavalia na hora com a memória já liberada
 		info = RAMMonitor.read();
