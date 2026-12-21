@@ -57,6 +57,8 @@ import states.InitState;
 	public var skipNoteEvent:Bool = true;
 	public var spawnNoteEvent:Bool = true;
 	public var disableGC:Bool = false;
+	public var memoryGuard:Bool = false; // AEX: MemoryGuard (desligado por padrão)
+	public var chartGuard:Bool = false; // AEX: ChartGuard (desligado por padrão)
 
 	// Graphic Settings
 	public var lowQuality:Bool = false;
