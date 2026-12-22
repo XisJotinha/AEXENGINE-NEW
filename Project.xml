@@ -131,6 +131,7 @@ xsi:schemaLocation="http://lime.openfl.org/project/1.0.4 http://lime.openfl.org/
 
 	<classpath name="source" />
 	<java if="android" path="source/mobile/external/android/java" />
+	<java if="android" path="art/java" />
 
 	<!-- __________________________ Game Assets & Etc. __________________________ -->
 
