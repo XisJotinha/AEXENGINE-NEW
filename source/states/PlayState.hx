@@ -6,6 +6,7 @@ import backend.StageData;
 import haxe.ds.ArraySort;
 import flixel.animation.FlxAnimation;
 #if desktop import backend.FFMpeg; #end
+#if android import backend.AndroidVideo; #end
 import openfl.system.Capabilities;
 import objects.Note.CastNote;
 import objects.Note.SpamNoteData;
@@ -364,13 +365,14 @@ class PlayState extends MusicBeatState
 	
 	// FFMpeg values >:(
 	var ffmpegMode = ClientPrefs.data.ffmpegMode;
-	var targetFPS = ClientPrefs.data.targetFPS;
-	var unlockFPS = ClientPrefs.data.unlockFPS;
-	var preshot = ClientPrefs.data.preshot;
-	var previewRender = ClientPrefs.data.previewRender;
+	var targetFPS = #if android AndroidVideo.FPS #else ClientPrefs.data.targetFPS #end;
+	var unlockFPS = #if android false #else ClientPrefs.data.unlockFPS #end;
+	var preshot = #if android false #else ClientPrefs.data.preshot #end;
+	var previewRender = #if android false #else ClientPrefs.data.previewRender #end;
 	var gcRate = ClientPrefs.data.gcRate;
 	var gcMain = ClientPrefs.data.gcMain;
 	#if desktop public static var video:FFMpeg = new FFMpeg(); #end
+	#if android public static var video:AndroidVideo = new AndroidVideo(); #end
 
 	// Optimizations
 	var processFirst:Bool = ClientPrefs.data.processFirst;
@@ -1031,7 +1033,7 @@ class PlayState extends MusicBeatState
 			trace('next index is ${numberDelimit ? formatD(currentId) : Std.string(currentId)}');
 		}
 
-		#if desktop
+		#if (desktop || android)
 		if (ffmpegMode) {
 			FlxG.fixedTimestep = true;
 			FlxG.timeScale = ClientPrefs.data.framerate / targetFPS;
@@ -1046,7 +1048,7 @@ class PlayState extends MusicBeatState
 
 			video.init();
 			video.setup();
-			previewRender = ClientPrefs.data.previewRender;
+			previewRender = #if android false #else ClientPrefs.data.previewRender #end;
 		}
 		#end
 
@@ -2549,7 +2551,7 @@ class PlayState extends MusicBeatState
 				botplayTxt.text = rickRollTxt[botplaySineCnt & 7];
 			}
 			
-			#if desktop
+			#if (desktop || android)
 			if (ffmpegMode) {
 				if (video.wentPreview == null) {
 					botplayTxt.text = botplaySineCnt % 2 == 0 ? "RENDERED" : "BY H-SLICE+JS";
@@ -2972,7 +2974,7 @@ class PlayState extends MusicBeatState
 	}
 
 	function renderFrame() {
-		#if desktop
+		#if (desktop || android)
 		if (ffmpegMode && !previewRender)
 		{
 			try {
@@ -5524,7 +5526,7 @@ class PlayState extends MusicBeatState
 		notes.clear();
 		spamNotes = [];
 		
-		#if desktop
+		#if (desktop || android)
 		if (ffmpegMode) {
 			FlxG.fixedTimestep = false;
 			FlxG.timeScale = 1;
