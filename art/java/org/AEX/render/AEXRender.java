@@ -1,8 +1,15 @@
 package org.aex.render;
 
 import android.content.ContentValues;
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.view.View;
+import android.view.ViewGroup;
 import android.media.Image;
+import android.media.MediaExtractor;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
@@ -12,6 +19,9 @@ import android.os.Build;
 import android.os.Environment;
 import java.io.*;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.ShortBuffer;
+import java.util.ArrayList;
 import org.haxe.extension.Extension;
 
 public class AEXRender {
@@ -21,6 +31,83 @@ public class AEXRender {
     private static String name;
     private static int width, height, fps, track, count;
     private static boolean muxing;
+    private static Panel panel;
+
+    /* Painel nativo: fica por cima do jogo e não aparece no vídeo. */
+    private static class Panel extends View {
+        String time = "", message = null;
+        float value;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Panel(Context c) { super(c); }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float l = w * .2f, t = h * .15f, r = w * .8f, b = h * .85f;
+            c.drawColor(Color.rgb(150, 60, 170));
+            paint.setColor(Color.rgb(90, 90, 90));
+            c.drawRect(l, t, r, b, paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setFakeBoldText(true);
+            if (message != null) {
+                paint.setTextSize(h * .045f);
+                float y = h * .46f;
+                for (String line : message.split("\n")) {
+                    c.drawText(line, w / 2, y, paint);
+                    y += h * .07f;
+                }
+                paint.setTextSize(h * .03f);
+                c.drawText("Toque para fechar", w / 2, b - h * .05f, paint);
+                return;
+            }
+            paint.setTextSize(h * .04f);
+            c.drawText("Renderizando... (curiosidade: o XisJotinha fez", w / 2, t + h * .1f, paint);
+            c.drawText("um larp histórico no Gemini),", w / 2, t + h * .16f, paint);
+            paint.setTextSize(h * .09f);
+            c.drawText(time, w / 2, h * .55f, paint);
+            float bl = l + w * .03f, br = r - w * .03f, bt = h * .65f, bb = h * .75f;
+            float end = bl + (br - bl) * value;
+            paint.setColor(Color.rgb(50, 50, 50));
+            c.drawRect(bl, bt, br, bb, paint);
+            c.save();
+            c.clipRect(bl, bt, end, bb);
+            c.drawColor(Color.rgb(27, 115, 24));
+            paint.setColor(Color.rgb(66, 186, 62));
+            paint.setStrokeWidth(h * .05f);
+            float step = h * .14f;
+            float shift = (System.currentTimeMillis() / 8) % (long) step;
+            for (float x = bl - step + shift; x < end + step; x += step)
+                c.drawLine(x, bb + h * .02f, x + (bb - bt), bt - h * .02f, paint);
+            c.restore();
+        }
+    }
+
+    private static void show(final String time, final float value, final String message) {
+        final Activity activity = Extension.mainActivity;
+        activity.runOnUiThread(new Runnable() {
+            public void run() {
+                if (panel == null) {
+                    panel = new Panel(activity);
+                    activity.addContentView(panel, new ViewGroup.LayoutParams(-1, -1));
+                }
+                panel.time = time;
+                panel.value = value;
+                panel.message = message;
+                if (message != null) panel.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        ((ViewGroup) v.getParent()).removeView(v);
+                        panel = null;
+                    }
+                });
+                panel.invalidate();
+            }
+        });
+    }
+
+    public static void progress(String time, float value) { show(time, value, null); }
+
+    public static void done(String message) { show("", 1, message); }
 
     public static String start(int w, int h, int rate, String fileName) {
         try {
@@ -80,7 +167,7 @@ public class AEXRender {
         }
     }
 
-    public static String finish() {
+    public static String finish(String audio, int offsetMs) {
         try {
             int index = -1;
             for (int tries = 0; index < 0 && tries < 500; tries++) {
@@ -94,13 +181,172 @@ public class AEXRender {
             muxer.stop();
             muxer.release();
             muxer = null;
+            String warning = "";
+            if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
+            else try {
+                addAudio(audio.split("\n"), offsetMs);
+            } catch (Throwable e) {
+                warning = "\nSalvo sem áudio: " + e;
+            }
             save();
-            return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)";
+            return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)" + warning;
         } catch (Exception e) {
             return "Erro ao salvar: " + e;
         } finally {
             release();
         }
+    }
+
+    private static short[] mix;
+    private static int rate;
+
+    private static MediaExtractor open(String path, String prefix) throws IOException {
+        MediaExtractor ex = new MediaExtractor();
+        ex.setDataSource(path);
+        for (int i = 0; i < ex.getTrackCount(); i++)
+            if (ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME).startsWith(prefix)) {
+                ex.selectTrack(i);
+                return ex;
+            }
+        throw new IOException("faixa não encontrada: " + path);
+    }
+
+    /* Decodifica um .ogg e soma na mixagem estéreo. */
+    private static void decode(String path, int offsetMs) throws IOException {
+        MediaExtractor ex = open(path, "audio/");
+        MediaFormat f = ex.getTrackFormat(ex.getSampleTrackIndex());
+        MediaCodec dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
+        dec.configure(f, null, null, 0);
+        dec.start();
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        int inRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+        int channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+        if (mix == null) {
+            rate = inRate;
+            mix = new short[(int) ((long) count * rate / fps) * 2];
+        }
+        long read = 0, offset = (long) offsetMs * rate / 1000;
+        boolean inputDone = false;
+        int idle = 0;
+        try {
+            while (idle < 500) {
+                if (!inputDone) {
+                    int in = dec.dequeueInputBuffer(10000);
+                    if (in >= 0) {
+                        int size = ex.readSampleData(dec.getInputBuffer(in), 0);
+                        inputDone = size < 0;
+                        dec.queueInputBuffer(in, 0, inputDone ? 0 : size, inputDone ? 0 : ex.getSampleTime(),
+                            inputDone ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                        if (!inputDone) ex.advance();
+                    }
+                }
+                int out = dec.dequeueOutputBuffer(info, 10000);
+                if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    inRate = dec.getOutputFormat().getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    channels = dec.getOutputFormat().getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                } else if (out >= 0) {
+                    idle = 0;
+                    ByteBuffer data = dec.getOutputBuffer(out);
+                    data.position(info.offset);
+                    data.limit(info.offset + info.size);
+                    ShortBuffer pcm = data.order(ByteOrder.nativeOrder()).asShortBuffer();
+                    int frames = pcm.remaining() / channels;
+                    for (int i = 0; i < frames; i++, read++) {
+                        long at = offset + read * rate / inRate;
+                        if (at < 0 || at * 2 + 1 >= mix.length) continue;
+                        for (int c = 0; c < 2; c++) {
+                            int k = (int) at * 2 + c;
+                            int v = mix[k] + pcm.get(i * channels + Math.min(c, channels - 1));
+                            mix[k] = (short) Math.max(-32768, Math.min(32767, v));
+                        }
+                    }
+                    dec.releaseOutputBuffer(out, false);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+                } else idle++;
+            }
+            throw new IOException("decoder travou");
+        } finally {
+            dec.release();
+            ex.release();
+        }
+    }
+
+    /* Mixa, codifica em AAC e junta com o vídeo. */
+    private static void addAudio(String[] files, int offsetMs) throws IOException {
+        mix = null;
+        for (String path : files) decode(path, offsetMs);
+
+        MediaFormat f = MediaFormat.createAudioFormat("audio/mp4a-latm", rate, 2);
+        f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
+        f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
+        MediaCodec enc = MediaCodec.createEncoderByType("audio/mp4a-latm");
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        enc.start();
+        ArrayList<ByteBuffer> chunks = new ArrayList<ByteBuffer>();
+        ArrayList<Long> times = new ArrayList<Long>();
+        MediaFormat audioFormat = null;
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        int position = 0, idle = 0;
+        boolean inputDone = false;
+        while (true) {
+            if (!inputDone) {
+                int in = enc.dequeueInputBuffer(10000);
+                if (in >= 0) {
+                    ByteBuffer data = enc.getInputBuffer(in);
+                    data.clear();
+                    int n = Math.min(data.remaining() / 4 * 2, mix.length - position);
+                    data.order(ByteOrder.nativeOrder()).asShortBuffer().put(mix, position, n);
+                    inputDone = n == 0;
+                    enc.queueInputBuffer(in, 0, n * 2, (position / 2) * 1000000L / rate,
+                        inputDone ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                    position += n;
+                }
+            }
+            int out = enc.dequeueOutputBuffer(info, 10000);
+            if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) audioFormat = enc.getOutputFormat();
+            else if (out >= 0) {
+                idle = 0;
+                if (info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                    ByteBuffer data = enc.getOutputBuffer(out);
+                    data.position(info.offset);
+                    data.limit(info.offset + info.size);
+                    ByteBuffer copy = ByteBuffer.allocate(info.size);
+                    copy.put(data);
+                    chunks.add(copy);
+                    times.add(info.presentationTimeUs);
+                }
+                enc.releaseOutputBuffer(out, false);
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
+            } else if (++idle > 500) throw new IOException("encoder de áudio travou");
+        }
+        enc.release();
+        mix = null;
+
+        File joined = new File(temp.getParentFile(), "aex_final.mp4");
+        MediaExtractor video = open(temp.getPath(), "video/");
+        MediaMuxer m = new MediaMuxer(joined.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        int v = m.addTrack(video.getTrackFormat(video.getSampleTrackIndex()));
+        int a = m.addTrack(audioFormat);
+        m.start();
+        ByteBuffer buffer = ByteBuffer.allocate(width * height * 3 / 2);
+        int size;
+        while ((size = video.readSampleData(buffer, 0)) >= 0) {
+            info.set(0, size, video.getSampleTime(),
+                (video.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                    ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+            m.writeSampleData(v, buffer, info);
+            video.advance();
+        }
+        for (int i = 0; i < chunks.size(); i++) {
+            info.set(0, chunks.get(i).capacity(), times.get(i), MediaCodec.BUFFER_FLAG_KEY_FRAME);
+            m.writeSampleData(a, chunks.get(i), info);
+        }
+        m.stop();
+        m.release();
+        video.release();
+        temp.delete();
+        temp = joined;
     }
 
     private static void drain(boolean end) {
