@@ -25,12 +25,23 @@ class MemoryOptionsSubState extends BaseOptionsMenu
 
 		#if android
 		var option:Option = new Option('Rendering Mode (teste)',
-			"Ative e abra uma música: grava os primeiros 10 segundos em Download/AEX Render.",
+			"Ative e escolha uma música para gravar em Download/AEX Render.",
 			'ffmpegMode',
 			BOOL);
+		option.onChange = function() {
+			if (ClientPrefs.data.ffmpegMode) openSubState(new options.RenderPickerSubState());
+		};
 		addOption(option);
 		#end
 
 		super();
 	}
+
+	#if android
+	override function closeSubState()
+	{
+		super.closeSubState();
+		reloadCheckboxes();
+	}
+	#end
 }
