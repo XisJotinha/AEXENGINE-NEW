@@ -6,11 +6,10 @@ import lime.graphics.PixelFormat;
 import states.PlayState;
 
 /** Versão Android do FFMpeg.hx: mesma interface, grava com MediaCodec.
-    Etapa 1: teste de 10 segundos, 30 FPS, sem áudio. */
+    Etapa 2: música inteira, 30 FPS, com Inst + Voices. */
 class AndroidVideo
 {
 	public static inline var FPS:Int = 30;
-	static inline var MAX_FRAMES:Int = 300;
 	static inline var CLASSE:String = 'org/aex/render/AEXRender';
 
 	public var wentPreview:String = null;
@@ -18,10 +17,13 @@ class AndroidVideo
 	var jStart:Dynamic;
 	var jFrame:Dynamic;
 	var jFinish:Dynamic;
+	var jProgress:Dynamic;
+	var jDone:Dynamic;
 	var width:Int;
 	var height:Int;
 	var frames:Int = 0;
 	var lastPosition:Float = Math.NEGATIVE_INFINITY;
+	var startPosition:Float = 0;
 	var active:Bool = false;
 
 	public function new() {}
@@ -34,7 +36,9 @@ class AndroidVideo
 		lastPosition = Math.NEGATIVE_INFINITY;
 		jStart = JNI.createStaticMethod(CLASSE, 'start', '(IIILjava/lang/String;)Ljava/lang/String;');
 		jFrame = JNI.createStaticMethod(CLASSE, 'frame', '([BII)Ljava/lang/String;');
-		jFinish = JNI.createStaticMethod(CLASSE, 'finish', '()Ljava/lang/String;');
+		jFinish = JNI.createStaticMethod(CLASSE, 'finish', '(Ljava/lang/String;I)Ljava/lang/String;');
+		jProgress = JNI.createStaticMethod(CLASSE, 'progress', '(Ljava/lang/String;F)V');
+		jDone = JNI.createStaticMethod(CLASSE, 'done', '(Ljava/lang/String;)V');
 	}
 
 	public function setup():Void
@@ -47,7 +51,11 @@ class AndroidVideo
 		var song:String = Paths.formatToSongPath(PlayState.SONG.song);
 		var error:String = jStart(width, height, FPS, song + '_AEX_' + Std.int(Date.now().getTime() / 1000) + '.mp4');
 		if (error != '') wentPreview = error;
-		else active = true;
+		else
+		{
+			active = true;
+			jProgress('00:00.00', 0.0);
+		}
 	}
 
 	public function pipeFrame():Void
@@ -57,6 +65,7 @@ class AndroidVideo
 
 		if (!active || Conductor.songPosition == lastPosition) return;
 		lastPosition = Conductor.songPosition;
+		if (frames == 0) startPosition = lastPosition;
 
 		var image = lime.app.Application.current.window.readPixels();
 		image.format = PixelFormat.RGBA32;
@@ -66,15 +75,52 @@ class AndroidVideo
 			active = false;
 			throw error;
 		}
-		if (++frames >= MAX_FRAMES) destroy();
+
+		if (++frames % 3 == 0)
+		{
+			var ms:Float = Math.max(0, Conductor.songPosition);
+			var total:Float = FlxG.sound.music != null ? FlxG.sound.music.length : 0;
+			var cs:Int = Std.int(ms / 10);
+			var time:String = pad(Std.int(cs / 6000)) + ':' + pad(Std.int(cs / 100) % 60) + '.' + pad(cs % 100);
+			jProgress(time, total > 0 ? Math.min(1, ms / total) : 0.0);
+		}
 	}
 
 	public function destroy():Void
 	{
 		if (!active) return;
 		active = false;
-		var result:String = jFinish();
-		lime.app.Application.current.window.alert(result, 'AEX Render');
+		jDone("Juntando o áudio...");
+		var result:String = jFinish(audioFiles(), Std.int(-startPosition));
+		ClientPrefs.data.ffmpegMode = false;
+		ClientPrefs.saveSettings();
+		jDone(result);
 	}
+
+	/** Copia Inst/Voices (do mod ou do APK) pra arquivos temporários. */
+	static function audioFiles():String
+	{
+		var song:String = Paths.formatToSongPath(PlayState.SONG.song);
+		var found:Array<String> = [];
+		for (file in ['Inst', 'Voices', 'Voices-Player', 'Voices-Opponent'])
+		{
+			var bytes:haxe.io.Bytes = null;
+			var modPath:String = #if MODS_ALLOWED Paths.modFolders('songs/$song/$file.ogg') #else '' #end;
+			if (modPath != '' && sys.FileSystem.exists(modPath))
+				bytes = sys.io.File.getBytes(modPath);
+			else
+				for (id in ['songs:assets/songs/$song/$file.ogg', 'assets/songs/$song/$file.ogg'])
+					if (bytes == null && openfl.utils.Assets.exists(id))
+						bytes = openfl.utils.Assets.getBytes(id);
+			if (bytes == null) continue;
+			var path:String = lime.system.System.applicationStorageDirectory + 'aex_$file.ogg';
+			sys.io.File.saveBytes(path, bytes);
+			found.push(path);
+		}
+		return found.join('\n');
+	}
+
+	static function pad(n:Int):String
+		return StringTools.lpad(Std.string(n), '0', 2);
 }
 #end
