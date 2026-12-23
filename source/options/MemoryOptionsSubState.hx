@@ -23,6 +23,14 @@ class MemoryOptionsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
+		#if android
+		var option:Option = new Option('Rendering Mode (teste)',
+			"Ative e abra uma música: grava os primeiros 10 segundos em Download/AEX Render.",
+			'ffmpegMode',
+			BOOL);
+		addOption(option);
+		#end
+
 		super();
 	}
 }
