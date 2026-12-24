@@ -22,6 +22,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.haxe.extension.Extension;
 
 public class AEXRender {
@@ -32,6 +37,13 @@ public class AEXRender {
     private static int width, height, fps, track, count;
     private static boolean muxing;
     private static Panel panel;
+    private static final int MAX_HEIGHT = 720;
+    private static int[] columns; // posição de cada coluna do vídeo na tela
+    private static int columnsSrc;
+    private static final int THREADS =
+        Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
+    private static final ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+    private static byte[][] rows; // uma linha de brilho (Y) por thread
 
     /* Painel nativo: fica por cima do jogo e não aparece no vídeo. */
     private static class Panel extends View {
@@ -112,7 +124,14 @@ public class AEXRender {
     public static String start(int w, int h, int rate, String fileName) {
         try {
             release();
+            // reduz para 720p mantendo a proporção (lados pares)
+            if (h > MAX_HEIGHT) {
+                w = (int) ((long) w * MAX_HEIGHT / h) & ~1;
+                h = MAX_HEIGHT;
+            }
             width = w; height = h; fps = rate; name = fileName;
+            rows = new byte[THREADS][w];
+            columns = null;
             count = 0; muxing = false;
             temp = new File(Extension.mainContext.getCacheDir(), "aex_temp.mp4");
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, h);
@@ -132,7 +151,7 @@ public class AEXRender {
         }
     }
 
-    public static String frame(byte[] rgba, int srcW, int srcH) {
+    public static String frame(final byte[] rgba, final int srcW, final int srcH) {
         try {
             int index = -1;
             for (int tries = 0; index < 0 && tries < 500; tries++) {
@@ -142,22 +161,29 @@ public class AEXRender {
             if (index < 0) return "Encoder travou";
             Image img = codec.getInputImage(index);
             Image.Plane[] p = img.getPlanes();
-            ByteBuffer yb = p[0].getBuffer(), ub = p[1].getBuffer(), vb = p[2].getBuffer();
-            int yr = p[0].getRowStride(), yp = p[0].getPixelStride();
-            int ur = p[1].getRowStride(), up = p[1].getPixelStride();
-            int vr = p[2].getRowStride(), vp = p[2].getPixelStride();
-            int w = Math.min(width, srcW), h = Math.min(height, srcH);
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    int i = (y * srcW + x) * 4;
-                    int r = rgba[i] & 255, g = rgba[i + 1] & 255, b = rgba[i + 2] & 255;
-                    yb.put(y * yr + x * yp, (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
-                    if ((x & 1) == 0 && (y & 1) == 0) {
-                        ub.put((y / 2) * ur + (x / 2) * up, (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128));
-                        vb.put((y / 2) * vr + (x / 2) * vp, (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128));
-                    }
-                }
+            final ByteBuffer yb = p[0].getBuffer(), ub = p[1].getBuffer(), vb = p[2].getBuffer();
+            final int yr = p[0].getRowStride(), yp = p[0].getPixelStride();
+            final int ur = p[1].getRowStride(), up = p[1].getPixelStride();
+            final int vr = p[2].getRowStride(), vp = p[2].getPixelStride();
+            if (columns == null || columnsSrc != srcW) {
+                columns = new int[width];
+                for (int x = 0; x < width; x++) columns[x] = (int) ((long) x * srcW / width) * 4;
+                columnsSrc = srcW;
             }
+            // cada thread converte uma faixa de linhas
+            List<Callable<Object>> jobs = new ArrayList<Callable<Object>>(THREADS);
+            for (int t = 0; t < THREADS; t++) {
+                final int from = height * t / THREADS, to = height * (t + 1) / THREADS;
+                final byte[] row = rows[t];
+                final ByteBuffer yBand = yb.duplicate(); // posição própria
+                jobs.add(new Callable<Object>() {
+                    public Object call() {
+                        convert(rgba, srcW, srcH, from, to, row, yBand, ub, vb, yr, yp, ur, up, vr, vp);
+                        return null;
+                    }
+                });
+            }
+            for (Future<Object> job : pool.invokeAll(jobs)) job.get(); // espera e repassa erros
             codec.queueInputBuffer(index, 0, width * height * 3 / 2, count * 1000000L / fps, 0);
             count++;
             drain(false);
@@ -165,6 +191,31 @@ public class AEXRender {
         } catch (Exception e) {
             return "Erro no quadro: " + e;
         }
+    }
+
+    private static void convert(byte[] rgba, int srcW, int srcH, int from, int to, byte[] row,
+            ByteBuffer yBand, ByteBuffer ub, ByteBuffer vb,
+            int yr, int yp, int ur, int up, int vr, int vp) {
+            for (int y = from; y < to; y++) {
+                int line = (int) ((long) y * srcH / height) * srcW * 4;
+                boolean chromaLine = (y & 1) == 0;
+                for (int x = 0; x < width; x++) {
+                    int i = line + columns[x];
+                    int r = rgba[i] & 255, g = rgba[i + 1] & 255, b = rgba[i + 2] & 255;
+                    row[x] = (byte) (((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
+                    if (chromaLine && (x & 1) == 0) {
+                        ub.put((y / 2) * ur + (x / 2) * up, (byte) (((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128));
+                        vb.put((y / 2) * vr + (x / 2) * vp, (byte) (((112 * r - 94 * g - 18 * b + 128) >> 8) + 128));
+                    }
+                }
+                // copia a linha inteira de uma vez quando o encoder permite
+                if (yp == 1) {
+                    yBand.position(y * yr);
+                    yBand.put(row, 0, width);
+                } else {
+                    for (int x = 0; x < width; x++) yBand.put(y * yr + x * yp, row[x]);
+                }
+            }
     }
 
     public static String finish(String audio, int offsetMs) {
