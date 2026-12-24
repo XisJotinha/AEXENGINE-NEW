@@ -76,7 +76,13 @@ class AndroidVideo
 			throw error;
 		}
 
-		if (++frames % 15 == 0) // menos chamadas JNI
+		// solta as capturas antigas da RAM (2x por segundo a 60 FPS)
+		#if cpp
+		if ((frames + 1) % 30 == 0)
+			cpp.vm.Gc.run(true);
+		#end
+
+		if (++frames % 30 == 0) // menos chamadas JNI
 		{
 			var ms:Float = Math.max(0, Conductor.songPosition);
 			var total:Float = FlxG.sound.music != null ? FlxG.sound.music.length : 0;
