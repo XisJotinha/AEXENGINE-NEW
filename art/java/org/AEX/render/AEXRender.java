@@ -44,6 +44,9 @@ public class AEXRender {
         Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
     private static final ExecutorService pool = Executors.newFixedThreadPool(THREADS);
     private static byte[][] rows; // uma linha de brilho (Y) por thread
+    // codifica em paralelo com o jogo: no máximo 1 frame em andamento
+    private static final ExecutorService encoder = Executors.newSingleThreadExecutor();
+    private static Future<String> pending;
 
     /* Painel nativo: fica por cima do jogo e não aparece no vídeo. */
     private static class Panel extends View {
@@ -123,7 +126,9 @@ public class AEXRender {
 
     public static String start(int w, int h, int rate, String fileName) {
         try {
+            await(); // nada pode estar codificando aqui
             release();
+            saveExitReport(); // por que o app fechou da última vez
             // reduz para 720p mantendo a proporção (lados pares)
             if (h > MAX_HEIGHT) {
                 w = (int) ((long) w * MAX_HEIGHT / h) & ~1;
@@ -151,7 +156,67 @@ public class AEXRender {
         }
     }
 
+    /* Salva em Download/aex_crash.txt o motivo do último fechamento (Android 11+). */
+    private static void saveExitReport() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            android.content.Context c = Extension.mainContext;
+            android.app.ActivityManager am = (android.app.ActivityManager)
+                c.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            java.util.List<android.app.ApplicationExitInfo> list =
+                am.getHistoricalProcessExitReasons(null, 0, 5);
+            if (list.isEmpty()) return;
+            StringBuilder text = new StringBuilder(
+                "motivo: 2=sinal 3=pouca memoria 4=erro Java 5=erro nativo 6=travou (ANR)\n\n");
+            for (android.app.ApplicationExitInfo i : list) {
+                text.append(new java.util.Date(i.getTimestamp()))
+                    .append("\nmotivo=").append(i.getReason())
+                    .append(" status=").append(i.getStatus())
+                    .append(" RAM(KB)=").append(i.getRss())
+                    .append("\n").append(i.getDescription()).append("\n\n");
+            }
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put("_display_name", "aex_crash.txt");
+            v.put("mime_type", "text/plain");
+            android.net.Uri uri = c.getContentResolver().insert(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            java.io.OutputStream out = c.getContentResolver().openOutputStream(uri);
+            try {
+                out.write(text.toString().getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        } catch (Throwable ignored) {
+            // o relatório nunca pode atrapalhar a renderização
+        }
+    }
+
+    /* Espera o frame em andamento e devolve o erro dele, se houver. */
+    private static String await() {
+        if (pending == null) return "";
+        try {
+            return pending.get();
+        } catch (Exception e) {
+            return "Erro no quadro: " + e;
+        } finally {
+            pending = null;
+        }
+    }
+
+    /* O jogo captura o próximo frame enquanto este é codificado.
+       O array vindo do JNI é uma cópia, então pode ser usado depois. */
     public static String frame(final byte[] rgba, final int srcW, final int srcH) {
+        String error = await();
+        if (error.length() > 0) return error;
+        pending = encoder.submit(new Callable<String>() {
+            public String call() {
+                return encodeFrame(rgba, srcW, srcH);
+            }
+        });
+        return "";
+    }
+
+    private static String encodeFrame(final byte[] rgba, final int srcW, final int srcH) {
         try {
             int index = -1;
             for (int tries = 0; index < 0 && tries < 500; tries++) {
@@ -220,6 +285,8 @@ public class AEXRender {
 
     public static String finish(String audio, int offsetMs) {
         try {
+            String error = await(); // último frame
+            if (error.length() > 0) return error;
             int index = -1;
             for (int tries = 0; index < 0 && tries < 500; tries++) {
                 index = codec.dequeueInputBuffer(10000);
