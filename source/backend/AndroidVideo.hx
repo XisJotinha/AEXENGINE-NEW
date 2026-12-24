@@ -6,10 +6,10 @@ import lime.graphics.PixelFormat;
 import states.PlayState;
 
 /** Versão Android do FFMpeg.hx: mesma interface, grava com MediaCodec.
-    Etapa 2: música inteira, 30 FPS, com Inst + Voices. */
+    Etapa 2: música inteira, 60 FPS, com Inst + Voices. */
 class AndroidVideo
 {
-	public static inline var FPS:Int = 30;
+	public static inline var FPS:Int = 60;
 	static inline var CLASSE:String = 'org/aex/render/AEXRender';
 
 	public var wentPreview:String = null;
@@ -76,7 +76,7 @@ class AndroidVideo
 			throw error;
 		}
 
-		if (++frames % 3 == 0)
+		if (++frames % 15 == 0) // menos chamadas JNI
 		{
 			var ms:Float = Math.max(0, Conductor.songPosition);
 			var total:Float = FlxG.sound.music != null ? FlxG.sound.music.length : 0;

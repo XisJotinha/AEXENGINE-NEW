@@ -54,9 +54,9 @@ class MemoryGuard
 	public static var lowPercent:Float = 12;
 	public static var criticalPercent:Float = 6;
 
-	static var timer:Float = 0;
+	static var lastCheck:Float = 0;
 	static var interval:Float = 1.0; // consulta a cada 1s, não todo frame
-	static var recoveryCooldown:Float = 0;
+	static var recoveryUntil:Float = 0;
 	static var recoveryRuns:Int = 0;
 	/** Máximo de limpezas durante uma música (cada uma roda o GC e pode dar um soluço). */
 	public static var maxRecoveryRuns:Int = 3;
@@ -65,8 +65,8 @@ class MemoryGuard
 	{
 		enabled = ClientPrefs.data.memoryGuard;
 		state = NORMAL;
-		timer = 0;
-		recoveryCooldown = 0;
+		lastCheck = haxe.Timer.stamp();
+		recoveryUntil = 0;
 		recoveryRuns = 0;
 		PerformanceMode.rememberOriginal();
 		RAMMonitor.read();
@@ -84,13 +84,11 @@ class MemoryGuard
 		if (!enabled)
 			return;
 
-		if (recoveryCooldown > 0)
-			recoveryCooldown -= elapsed;
-
-		timer += elapsed;
-		if (timer < interval)
+		// relógio real: na renderização o elapsed é tempo de jogo, não de verdade
+		var now:Float = haxe.Timer.stamp();
+		if (now - lastCheck < interval)
 			return;
-		timer = 0;
+		lastCheck = now;
 
 		info = RAMMonitor.read();
 		evaluate();
@@ -204,14 +202,14 @@ class MemoryGuard
 
 	static function startRecovery():Void
 	{
-		if (recoveryCooldown > 0 || recoveryRuns >= maxRecoveryRuns)
+		if (haxe.Timer.stamp() < recoveryUntil || recoveryRuns >= maxRecoveryRuns)
 			return; // evita ficar limpando em loop
 
 		recoveryRuns++;
 
 		state = RECOVERY;
 		MemoryRecovery.run();
-		recoveryCooldown = 15;
+		recoveryUntil = haxe.Timer.stamp() + 15;
 
 		// reavalia na hora com a memória já liberada
 		info = RAMMonitor.read();
