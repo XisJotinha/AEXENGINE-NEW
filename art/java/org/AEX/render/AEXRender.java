@@ -37,7 +37,7 @@ public class AEXRender {
     private static int width, height, fps, track, count;
     private static boolean muxing;
     private static Panel panel;
-    private static final int MAX_HEIGHT = 720;
+    private static final int MAX_HEIGHT = 2160;
     private static int[] columns; // posição de cada coluna do vídeo na tela
     private static int columnsSrc;
     private static final int THREADS =
@@ -142,7 +142,9 @@ public class AEXRender {
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, h);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            f.setInteger(MediaFormat.KEY_BIT_RATE, 6000000);
+            // 6 Mbps em 720p60, proporcional ao tamanho e ao FPS
+            long bits = 6000000L * width * height * fps / (1280L * 720 * 60);
+            f.setInteger(MediaFormat.KEY_BIT_RATE, (int) Math.max(500000, Math.min(20000000, bits)));
             f.setInteger(MediaFormat.KEY_FRAME_RATE, rate);
             f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
             codec = MediaCodec.createEncoderByType("video/avc");
