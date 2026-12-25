@@ -46,6 +46,13 @@ class MemoryOptionsSubState extends BaseOptionsMenu
 			STRING,
 			['15', '30', '45', '60']);
 		addOption(option);
+
+		var option:Option = new Option('Bitrate do áudio (kbps)',
+			"128 é o normal. 8 ou 16 deixam o áudio bosta, ideal pra shitpost.",
+			'renderAudio',
+			STRING,
+			['8', '16', '32', '64', '128', '192']);
+		addOption(option);
 		#end
 
 		super();
