@@ -27,6 +27,8 @@ class AndroidVideo
 	var jFinish:Dynamic;
 	var jProgress:Dynamic;
 	var jDone:Dynamic;
+	var jPrepare:Dynamic;
+	var audio:String = '';
 	var width:Int;
 	var height:Int;
 	var frames:Int = 0;
@@ -42,6 +44,7 @@ class AndroidVideo
 		wentPreview = null;
 		frames = 0;
 		lastPosition = Math.NEGATIVE_INFINITY;
+		jPrepare = JNI.createStaticMethod(CLASSE, 'prepare', '(Ljava/lang/String;I)V');
 		jStart = JNI.createStaticMethod(CLASSE, 'start', '(IIILjava/lang/String;)Ljava/lang/String;');
 		jFrame = JNI.createStaticMethod(CLASSE, 'frame', '([BII)Ljava/lang/String;');
 		jFinish = JNI.createStaticMethod(CLASSE, 'finish', '(Ljava/lang/String;I)Ljava/lang/String;');
@@ -65,6 +68,9 @@ class AndroidVideo
 		else
 		{
 			active = true;
+			audio = audioFiles();
+			var kbps:Null<Int> = Std.parseInt(ClientPrefs.data.renderAudio);
+			jPrepare(audio, (kbps != null ? kbps : 128) * 1000); // adianta o áudio
 			jProgress('00:00.00', 0.0);
 		}
 	}
@@ -108,7 +114,7 @@ class AndroidVideo
 		if (!active) return;
 		active = false;
 		jDone("Juntando o áudio...");
-		var result:String = jFinish(audioFiles(), Std.int(-startPosition));
+		var result:String = jFinish(audio, Std.int(-startPosition));
 		ClientPrefs.data.ffmpegMode = false;
 		ClientPrefs.saveSettings();
 		jDone(result);
