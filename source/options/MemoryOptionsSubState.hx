@@ -24,13 +24,27 @@ class MemoryOptionsSubState extends BaseOptionsMenu
 		addOption(option);
 
 		#if android
-		var option:Option = new Option('Rendering Mode (teste)',
+		var option:Option = new Option('Rendering Mode',
 			"Ative e escolha uma música para gravar em Download/AEX Render.",
 			'ffmpegMode',
 			BOOL);
 		option.onChange = function() {
 			if (ClientPrefs.data.ffmpegMode) openSubState(new options.RenderPickerSubState());
 		};
+		addOption(option);
+
+		var option:Option = new Option('Qualidade do vídeo',
+			"Maior fica mais bonito, mas demora mais. Nunca passa da resolução da tela.",
+			'renderQuality',
+			STRING,
+			['144p', '240p', '360p', '520p', '720p', '1080p', '2160p']);
+		addOption(option);
+
+		var option:Option = new Option('FPS do vídeo',
+			"Menos FPS renderiza mais rápido, mas fica menos fluido.",
+			'renderFps',
+			STRING,
+			['15', '30', '45', '60']);
 		addOption(option);
 		#end
 
