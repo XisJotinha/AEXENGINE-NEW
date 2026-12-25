@@ -6,10 +6,18 @@ import lime.graphics.PixelFormat;
 import states.PlayState;
 
 /** Versão Android do FFMpeg.hx: mesma interface, grava com MediaCodec.
-    Etapa 2: música inteira, 60 FPS, com Inst + Voices. */
+    Etapa 2: música inteira, com Inst + Voices. */
 class AndroidVideo
 {
-	public static inline var FPS:Int = 60;
+	/** FPS escolhido no menu. */
+	public static var FPS(get, never):Int;
+
+	static function get_FPS():Int
+	{
+		var value:Null<Int> = Std.parseInt(ClientPrefs.data.renderFps);
+		return value != null && value > 0 ? value : 60;
+	}
+
 	static inline var CLASSE:String = 'org/aex/render/AEXRender';
 
 	public var wentPreview:String = null;
@@ -45,8 +53,11 @@ class AndroidVideo
 	{
 		var window = lime.app.Application.current.window;
 		var image = window.readPixels();
-		width = Std.int(image.width / 2) * 2;
-		height = Std.int(image.height / 2) * 2;
+		// altura escolhida no menu, sem passar da tela; largura proporcional
+		var quality:Null<Int> = Std.parseInt(ClientPrefs.data.renderQuality);
+		var target:Int = quality != null && quality > 0 ? quality : 720;
+		height = Std.int(Math.min(target, image.height) / 2) * 2;
+		width = Std.int(image.width * height / image.height / 2) * 2;
 
 		var song:String = Paths.formatToSongPath(PlayState.SONG.song);
 		var error:String = jStart(width, height, FPS, song + '_AEX_' + Std.int(Date.now().getTime() / 1000) + '.mp4');
@@ -78,7 +89,7 @@ class AndroidVideo
 
 		// solta as capturas antigas da RAM (2x por segundo a 60 FPS)
 		#if cpp
-		if ((frames + 1) % 30 == 0)
+		if ((frames + 1) % Std.int(FPS / 2) == 0)
 			cpp.vm.Gc.run(true);
 		#end
 

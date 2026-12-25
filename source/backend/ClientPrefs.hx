@@ -22,6 +22,8 @@ import states.InitState;
 
 	// Game Renderer Settings
 	public var ffmpegMode:Bool = false;
+	public var renderQuality:String = '720p';
+	public var renderFps:String = '60';
 	public var gcRate:Int = 0;
 	public var gcMain:Bool = false;
 	public var targetFPS:Float = 60;
