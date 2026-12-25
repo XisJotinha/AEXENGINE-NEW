@@ -347,18 +347,17 @@ public class AEXRender {
         boolean inputDone = false;
         int idle = 0;
         try {
-            while (idle < 500) {
-                if (!inputDone) {
-                    int in = dec.dequeueInputBuffer(10000);
-                    if (in >= 0) {
+            while (idle < 1000) {
+                while (!inputDone) {
+                    int in = dec.dequeueInputBuffer(0);
+                    if (in < 0) break;
                         int size = ex.readSampleData(dec.getInputBuffer(in), 0);
                         inputDone = size < 0;
                         dec.queueInputBuffer(in, 0, inputDone ? 0 : size, inputDone ? 0 : ex.getSampleTime(),
                             inputDone ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
                         if (!inputDone) ex.advance();
-                    }
                 }
-                int out = dec.dequeueOutputBuffer(info, 10000);
+                int out = dec.dequeueOutputBuffer(info, 5000);
                 if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     inRate = dec.getOutputFormat().getInteger(MediaFormat.KEY_SAMPLE_RATE);
                     channels = dec.getOutputFormat().getInteger(MediaFormat.KEY_CHANNEL_COUNT);
@@ -369,12 +368,14 @@ public class AEXRender {
                     data.limit(info.offset + info.size);
                     ShortBuffer pcm = data.order(ByteOrder.nativeOrder()).asShortBuffer();
                     int frames = pcm.remaining() / channels;
+                    short[] samples = new short[frames * channels];
+                    pcm.get(samples);
                     for (int i = 0; i < frames; i++, read++) {
                         long at = offset + read * rate / inRate;
                         if (at < 0 || at * 2 + 1 >= mix.length) continue;
                         for (int c = 0; c < 2; c++) {
                             int k = (int) at * 2 + c;
-                            int v = mix[k] + pcm.get(i * channels + Math.min(c, channels - 1));
+                            int v = mix[k] + samples[i * channels + Math.min(c, channels - 1)];
                             mix[k] = (short) Math.max(-32768, Math.min(32767, v));
                         }
                     }
@@ -408,9 +409,9 @@ public class AEXRender {
         int position = 0, idle = 0;
         boolean inputDone = false;
         while (true) {
-            if (!inputDone) {
-                int in = enc.dequeueInputBuffer(10000);
-                if (in >= 0) {
+            while (!inputDone) {
+                int in = enc.dequeueInputBuffer(0);
+                if (in < 0) break;
                     ByteBuffer data = enc.getInputBuffer(in);
                     data.clear();
                     int n = Math.min(data.remaining() / 4 * 2, mix.length - position);
@@ -419,9 +420,8 @@ public class AEXRender {
                     enc.queueInputBuffer(in, 0, n * 2, (position / 2) * 1000000L / rate,
                         inputDone ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
                     position += n;
-                }
             }
-            int out = enc.dequeueOutputBuffer(info, 10000);
+            int out = enc.dequeueOutputBuffer(info, 5000);
             if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) audioFormat = enc.getOutputFormat();
             else if (out >= 0) {
                 idle = 0;
@@ -436,7 +436,7 @@ public class AEXRender {
                 }
                 enc.releaseOutputBuffer(out, false);
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
-            } else if (++idle > 500) throw new IOException("encoder de áudio travou");
+            } else if (++idle > 1000) throw new IOException("encoder de áudio travou");
         }
         enc.release();
         mix = null;
