@@ -59,6 +59,7 @@ typedef SpamNoteData = {
     var remaining:Float;
     var density:Float;
     var seedNote:CastNote;  // reference to original note
+    @:optional var step:Float; // .aex: exact ms between notes (0 = use density)
 };
 
 var toBool = CoolUtil.bool;
