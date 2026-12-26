@@ -129,6 +129,7 @@ class Song
 	public static function loadFromJson(jsonInput:String, ?forPlay:Bool, ?folder:String):SwagSong
 	{
 		SongJson.skipChart = forPlay;
+		AexStream.clear();
 		folder = folder ?? jsonInput;
 		PlayState.SONG = getChart(jsonInput, folder);
 
@@ -151,6 +152,10 @@ class Song
 		var formattedFolder:String = Paths.formatToSongPath(folder);
 		var formattedSong:String = Paths.formatToSongPath(jsonInput);
 		_lastPath = Paths.json('$formattedFolder/$formattedSong');
+
+		// AEX: chart pesado e comprimido antes de ser carregado
+		try AexConverter.prepare(_lastPath)
+		catch (e:Dynamic) trace('AEX: falha na conversao: ' + e);
 
 		if(NativeFileSystem.exists(_lastPath))
 		{

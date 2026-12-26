@@ -7,11 +7,15 @@ import backend.Song.SwagSong;
 class AexFile
 {
 	static inline var MAGIC:Int = 0x31584541; // "AEX1"
+	static inline var MAGIC2:Int = 0x32584541; // "AEX2"
 
 	public static function addTo(song:SwagSong, path:String):Void
 	{
 		var i = new BytesInput(sys.io.File.getBytes(path));
-		if (i.readInt32() != MAGIC) throw path + ' is not a .aex';
+		var magic:Int = i.readInt32();
+		if (magic == 0x33584541) { AexStream.load(sys.io.File.getBytes(path)); return; } // "AEX3"
+		if (magic == MAGIC2) { addV2(song, path); return; }
+		if (magic != MAGIC) throw path + ' is not a .aex';
 		var keys:Int = i.readInt32();
 		if (keys != 4) throw 'only 4k .aex for now: ' + path;
 		var bpm:Float = i.readDouble();
@@ -45,6 +49,55 @@ class AexFile
 			list.push(note);
 		}
 
+		append(song, list);
+	}
+
+	static function addV2(song:SwagSong, path:String):Void
+	{
+		var raw = sys.io.File.getBytes(path);
+		var i = new BytesInput(haxe.zip.Uncompress.run(raw.sub(4, raw.length - 4)));
+		var bpm:Float = i.readDouble();
+		var unit:Float = i.readDouble();
+		var list:Array<Dynamic> = [];
+		for (lane in 0...8) {
+			var tick:Float = 0;
+			for (_ in 0...readVar(i)) {
+				var delta:Int = readVar(i);
+				var stack:Int = readVar(i);
+				var rep:Int = readVar(i);
+				tick += delta;
+				var time:Float = tick * unit;
+				var note:Array<Dynamic> = [time, chartLane(lane), 0];
+				var step:Float = delta * unit;
+				note.push(rep > 0 ? ([rep, (15000 / bpm) / step, step] : Array<Float>) : null);
+				note.push(stack * 1.0); // notas empilhadas = density
+				note.push(true); // marca que veio do .aex
+				list.push(note);
+				tick += 1.0 * delta * rep;
+			}
+		}
+		for (_ in 0...readVar(i)) {
+			var time = i.readDouble();
+			var length = i.readFloat();
+			var note:Array<Dynamic> = [time, chartLane(i.readByte()), length];
+			list.push(note);
+		}
+		append(song, list);
+	}
+
+	static function readVar(i:BytesInput):Int
+	{
+		var v = 0, shift = 0, b = 0;
+		do {
+			b = i.readByte();
+			v |= (b & 127) << shift;
+			shift += 7;
+		} while (b > 127);
+		return v;
+	}
+
+	static function append(song:SwagSong, list:Array<Dynamic>):Void
+	{
 		if (song.notes == null) song.notes = [];
 		if (song.notes.length == 0) {
 			var section:Dynamic = {sectionNotes: [], mustHitSection: true, gfSection: false, altAnim: false, sectionBeats: 4};
