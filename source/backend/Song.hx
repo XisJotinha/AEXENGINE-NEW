@@ -159,7 +159,14 @@ class Song
 			rawData = NativeFileSystem.getContent(_lastPath);
 		}
 
-		return rawData != null ? parseJSON(rawData, jsonInput) : null;
+		if(rawData == null) return null;
+		var chart:SwagSong = parseJSON(rawData, jsonInput);
+
+		// AEX: a .aex with the same name as the .json adds its notes on top
+		var aexPath:String = haxe.io.Path.withoutExtension(_lastPath) + '.aex';
+		if(sys.FileSystem.exists(aexPath)) AexFile.addTo(chart, aexPath);
+
+		return chart;
 	}
 
 	public static function parseJSON(rawData:String, ?nameForError:String = null, ?convertTo:String = 'psych_v1'):SwagSong
