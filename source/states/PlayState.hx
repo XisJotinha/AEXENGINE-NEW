@@ -3084,10 +3084,11 @@ class PlayState extends MusicBeatState
 				spamNotes.push({
 					remaining: (skipNoteFrom.cmpSpam[0]),
 					density: skipNoteFrom.cmpSpam[1],
-					seedNote: skipNoteFrom
+					seedNote: Reflect.copy(skipNoteFrom), // the chart stays intact for restarts
+					step: skipNoteFrom.cmpSpam.length > 2 ? skipNoteFrom.cmpSpam[2] : 0
 				});
 
-				skipNoteFrom.cmpSpam = null;
+				++from;
 				continue;
 			}
 			skipNoteData = skipNoteFrom.noteData;
@@ -3189,7 +3190,7 @@ class PlayState extends MusicBeatState
 				if ((!canBeHit || !optimizeSpawnNote) && isCanPass) spawn(spam.seedNote);
 				else {
 					bulkSkipCount = 0;
-					noteInterval = (15000 / spawnBPM) / spam.density;
+					noteInterval = spam.step > 0 ? spam.step : (15000 / spawnBPM) / spam.density;
 					if (spam.seedNote.strumTime < fixedPosition) {
 						// Only skip notes that are fully in the past
 						bulkSkipCount = Math.ffloor((fixedPosition - spam.seedNote.strumTime) / noteInterval) - 1;
@@ -3215,7 +3216,7 @@ class PlayState extends MusicBeatState
 				if (spam.remaining > 0)
 					spam.remaining--;
 				else { spamNotes.remove(spam); break; }
-				spam.seedNote.strumTime += (15000/spawnBPM)/spam.density;
+				spam.seedNote.strumTime += spam.step > 0 ? spam.step : (15000/spawnBPM)/spam.density;
 				spawnBPM = Conductor.getBPMFromSeconds(spam.seedNote.strumTime).bpm;
 
 				initSpawnInfo(spam.seedNote);
@@ -3256,10 +3257,10 @@ class PlayState extends MusicBeatState
 					spamNotes.push({
 						remaining: (targetNote.cmpSpam[0]),
 						density: targetNote.cmpSpam[1],
-						seedNote: targetNote
+						seedNote: Reflect.copy(targetNote),
+						step: targetNote.cmpSpam.length > 2 ? targetNote.cmpSpam[2] : 0
 					});
 
-					targetNote.cmpSpam = null;
 					spamSpawn();
 				} else {
 					if (showAfter) {
