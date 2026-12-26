@@ -1908,7 +1908,8 @@ class PlayState extends MusicBeatState
 
 		Note.chartArrowSkin = SONG.arrowSkin;
 
-		if (!loaded) {
+		if (!loaded || backend.AexStream.active) {
+			if (backend.AexStream.active) unspawnNotes.resize(0);
 			var sectionsData:Array<SwagSection> = SONG.notes;
 			var daBpm:Float = Conductor.bpm;
 
@@ -1993,7 +1994,7 @@ class PlayState extends MusicBeatState
 					gottaHitNote = (chartNoteData < totalColumns);
 
 					// CLEAR ANY POSSIBLE GHOST NOTES WHEN IF THE OPTION ENABLED
-					if (skipGhostNotes && sectionNoteCnt != 0 && !worldRecordMode) {
+					if (skipGhostNotes && sectionNoteCnt != 0 && !worldRecordMode && songNotes.length <= 5) {
 						if (Math.abs(strumTimeVector[chartNoteData] - strumTime) <= removeTime) {
 							ghostNotesCaught++;
 							(ghostDensity && !worldRecordMode) ? swagNote.density++ : swagNote.density = 1;
@@ -2008,7 +2009,7 @@ class PlayState extends MusicBeatState
 						noteData: noteColumn
 					};
 					if (skipGhostNotes && (swagNote.density == null || swagNote.density > 1)) swagNote.density = 1;
-					if (songNotes.length > 4 && Std.isOfType(songNotes[4], Float) && ghostDensity && !worldRecordMode) swagNote.density = songNotes[4]; // merged by SongJson mega mode
+					if (songNotes.length > 4 && Std.isOfType(songNotes[4], Float) && (songNotes.length > 5 || ghostDensity) && !worldRecordMode) swagNote.density = songNotes[4]; // merged by SongJson mega mode
 
 					if (Std.isOfType(songNotes[3], String))
 						swagNote.noteType = songNotes[3];
@@ -2097,6 +2098,11 @@ class PlayState extends MusicBeatState
 			ArraySort.sort(unspawnNotes, sortByTime);
 		} else {
 			trace("Chart loading has been skipped since unspawnNotes is already in the memory!");
+		}
+
+		if (backend.AexStream.active) {
+			backend.AexStream.reset();
+			backend.AexStream.feed(0, 0);
 		}
 
 		// IT'S FOR INSIDE EVENTS ON CHART JSON
@@ -3235,6 +3241,8 @@ class PlayState extends MusicBeatState
 		
 		fixedPosition = Conductor.songPosition - ClientPrefs.data.noteOffset;
 		limitCount = notes.countLiving();
+
+		if (backend.AexStream.active) currentId = backend.AexStream.feed(fixedPosition, currentId);
 
 		fastSkipRegularNotes(fixedPosition);
 
