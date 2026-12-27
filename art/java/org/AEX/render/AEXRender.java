@@ -303,17 +303,10 @@ public class AEXRender {
             muxer = null;
             String warning = "";
             if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
-            else for (int attempt = 1; attempt <= 3; attempt++) {
-                try {
-                    addAudio(audio.split("\n"), offsetMs);
-                    warning = "";
-                    break;
-                } catch (Throwable e) {
-                    warning = "\nSalvo sem áudio: " + e;
-                    mix = null;
-                    // dá tempo do sistema soltar o codificador
-                    if (attempt < 3) android.os.SystemClock.sleep(1000L * attempt);
-                }
+            else try {
+                addAudio(audio.split("\n"), offsetMs);
+            } catch (Throwable e) {
+                warning = "\nSalvo sem áudio: " + e;
             }
             save();
             return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)" + warning;
@@ -343,7 +336,6 @@ public class AEXRender {
         MediaExtractor ex = open(path, "audio/");
         MediaFormat f = ex.getTrackFormat(ex.getSampleTrackIndex());
         MediaCodec dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
-        try {
         dec.configure(f, null, null, 0);
         dec.start();
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -356,6 +348,7 @@ public class AEXRender {
         long read = 0, offset = (long) offsetMs * rate / 1000;
         boolean inputDone = false;
         int idle = 0;
+        try {
             while (idle < 1000) {
                 while (!inputDone) {
                     int in = dec.dequeueInputBuffer(0);
@@ -409,15 +402,14 @@ public class AEXRender {
         f.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
         f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
         MediaCodec enc = MediaCodec.createEncoderByType("audio/mp4a-latm");
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        enc.start();
         ArrayList<ByteBuffer> chunks = new ArrayList<ByteBuffer>();
         ArrayList<Long> times = new ArrayList<Long>();
         MediaFormat audioFormat = null;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int position = 0, idle = 0;
         boolean inputDone = false;
-        try {
-        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        enc.start();
         while (true) {
             while (!inputDone) {
                 int in = enc.dequeueInputBuffer(0);
@@ -448,15 +440,12 @@ public class AEXRender {
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
             } else if (++idle > 1000) throw new IOException("encoder de áudio travou");
         }
-        } finally {
-            enc.release();
-        }
+        enc.release();
         mix = null;
 
         File joined = new File(temp.getParentFile(), "aex_final.mp4");
         MediaExtractor video = open(temp.getPath(), "video/");
         MediaMuxer m = new MediaMuxer(joined.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-        try {
         int v = m.addTrack(video.getTrackFormat(video.getSampleTrackIndex()));
         int a = m.addTrack(audioFormat);
         m.start();
@@ -474,10 +463,8 @@ public class AEXRender {
             m.writeSampleData(a, chunks.get(i), info);
         }
         m.stop();
-        } finally {
-            m.release();
-            video.release();
-        }
+        m.release();
+        video.release();
         temp.delete();
         temp = joined;
     }
@@ -529,8 +516,7 @@ public class AEXRender {
     }
 
     private static void release() {
-        try { if (codec != null) codec.stop(); } catch (Exception ignored) {}
-        try { if (codec != null) codec.release(); } catch (Exception ignored) {}
+        try { if (codec != null) { codec.stop(); codec.release(); } } catch (Exception ignored) {}
         try { if (muxer != null) muxer.release(); } catch (Exception ignored) {}
         codec = null;
         muxer = null;
