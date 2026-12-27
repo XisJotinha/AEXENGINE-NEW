@@ -67,16 +67,10 @@ public class AEXRender {
             paint.setFakeBoldText(true);
             if (message != null) {
                 paint.setTextSize(h * .045f);
-                float y = t + h * .1f;
+                float y = h * .46f;
                 for (String line : message.split("\n")) {
-                    // quebra o texto para caber no quadro
-                    while (line.length() > 0 && y < b - h * .1f) {
-                        int n = paint.breakText(line, true, (r - l) * .95f, null);
-                        if (n <= 0) break;
-                        c.drawText(line, 0, n, w / 2, y, paint);
-                        line = line.substring(n);
-                        y += h * .06f;
-                    }
+                    c.drawText(line, w / 2, y, paint);
+                    y += h * .07f;
                 }
                 paint.setTextSize(h * .03f);
                 c.drawText("Toque para fechar", w / 2, b - h * .05f, paint);
@@ -117,9 +111,6 @@ public class AEXRender {
                 panel.message = message;
                 if (message != null) panel.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {
-                        // copia a mensagem inteira antes de fechar
-                        ((android.content.ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE))
-                            .setPrimaryClip(android.content.ClipData.newPlainText("AEX Render", message));
                         ((ViewGroup) v.getParent()).removeView(v);
                         panel = null;
                     }
@@ -310,7 +301,6 @@ public class AEXRender {
             muxer.stop();
             muxer.release();
             muxer = null;
-            release(); // solta o codificador de vídeo antes do áudio
             String warning = "";
             if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
             else try {
@@ -412,15 +402,14 @@ public class AEXRender {
         f.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
         f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
         MediaCodec enc = MediaCodec.createEncoderByType("audio/mp4a-latm");
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        enc.start();
         ArrayList<ByteBuffer> chunks = new ArrayList<ByteBuffer>();
         ArrayList<Long> times = new ArrayList<Long>();
         MediaFormat audioFormat = null;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int position = 0, idle = 0;
         boolean inputDone = false;
-        try { // libera o codificador mesmo se der erro
-        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-        enc.start();
         while (true) {
             while (!inputDone) {
                 int in = enc.dequeueInputBuffer(0);
@@ -451,9 +440,7 @@ public class AEXRender {
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
             } else if (++idle > 1000) throw new IOException("encoder de áudio travou");
         }
-        } finally {
-            enc.release();
-        }
+        enc.release();
         mix = null;
 
         File joined = new File(temp.getParentFile(), "aex_final.mp4");
