@@ -304,7 +304,7 @@ public class AEXRender {
             String warning = "";
             if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
             else try {
-                addAudio(audio.split("\n"), offsetMs);
+                addAudio(offsetMs);
             } catch (Throwable e) {
                 warning = "\nSalvo sem áudio: " + e;
             }
@@ -320,6 +320,25 @@ public class AEXRender {
     private static short[] mix;
     private static int rate;
 
+    // o áudio é preparado em segundo plano enquanto o vídeo renderiza
+    private static final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
+    private static Future<Object> audioJob;
+    private static ArrayList<ByteBuffer> chunks;
+    private static ArrayList<Long> times;
+    private static MediaFormat audioFormat;
+
+    private static volatile int audioBits = 128000;
+
+    public static void prepare(final String audio, final int bits) {
+        audioJob = audio.length() == 0 ? null : audioWorker.submit(new Callable<Object>() {
+            public Object call() throws Exception {
+                audioBits = bits;
+                encodeAudio(audio.split("\n"));
+                return null;
+            }
+        });
+    }
+
     private static MediaExtractor open(String path, String prefix) throws IOException {
         MediaExtractor ex = new MediaExtractor();
         ex.setDataSource(path);
@@ -332,7 +351,7 @@ public class AEXRender {
     }
 
     /* Decodifica um .ogg e soma na mixagem estéreo. */
-    private static void decode(String path, int offsetMs) throws IOException {
+    private static void decode(String path) throws IOException {
         MediaExtractor ex = open(path, "audio/");
         MediaFormat f = ex.getTrackFormat(ex.getSampleTrackIndex());
         MediaCodec dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
@@ -343,9 +362,11 @@ public class AEXRender {
         int channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
         if (mix == null) {
             rate = inRate;
-            mix = new short[(int) ((long) count * rate / fps) * 2];
+            long us = f.containsKey(MediaFormat.KEY_DURATION)
+                ? f.getLong(MediaFormat.KEY_DURATION) : 600000000L;
+            mix = new short[(int) ((us + 1000000L) * rate / 1000000L) * 2];
         }
-        long read = 0, offset = (long) offsetMs * rate / 1000;
+        long read = 0;
         boolean inputDone = false;
         int idle = 0;
         try {
@@ -373,7 +394,7 @@ public class AEXRender {
                     short[] samples = new short[frames * channels];
                     pcm.get(samples);
                     for (int i = 0; i < frames; i++, read++) {
-                        long at = offset + read * rate / inRate;
+                        long at = read * rate / inRate;
                         if (at < 0 || at * 2 + 1 >= mix.length) continue;
                         for (int c = 0; c < 2; c++) {
                             int k = (int) at * 2 + c;
@@ -392,21 +413,20 @@ public class AEXRender {
         }
     }
 
-    /* Mixa, codifica em AAC e junta com o vídeo. */
-    private static void addAudio(String[] files, int offsetMs) throws IOException {
+    /* Mixa e codifica em AAC (roda junto com o vídeo). */
+    private static void encodeAudio(String[] files) throws IOException {
         mix = null;
-        for (String path : files) decode(path, offsetMs);
+        for (String path : files) decode(path);
 
         MediaFormat f = MediaFormat.createAudioFormat("audio/mp4a-latm", rate, 2);
         f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, audioBits);
         f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
         MediaCodec enc = MediaCodec.createEncoderByType("audio/mp4a-latm");
         enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         enc.start();
-        ArrayList<ByteBuffer> chunks = new ArrayList<ByteBuffer>();
-        ArrayList<Long> times = new ArrayList<Long>();
-        MediaFormat audioFormat = null;
+        chunks = new ArrayList<ByteBuffer>();
+        times = new ArrayList<Long>();
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         int position = 0, idle = 0;
         boolean inputDone = false;
@@ -442,7 +462,14 @@ public class AEXRender {
         }
         enc.release();
         mix = null;
+    }
 
+    /* Junta o áudio pronto com o vídeo, aplicando o atraso do início. */
+    private static void addAudio(int offsetMs) throws Exception {
+        if (audioJob == null) throw new IOException("áudio não preparado");
+        audioJob.get(); // espera só o que ainda faltar
+        audioJob = null;
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         File joined = new File(temp.getParentFile(), "aex_final.mp4");
         MediaExtractor video = open(temp.getPath(), "video/");
         MediaMuxer m = new MediaMuxer(joined.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -458,8 +485,12 @@ public class AEXRender {
             m.writeSampleData(v, buffer, info);
             video.advance();
         }
+        long end = count * 1000000L / fps;
         for (int i = 0; i < chunks.size(); i++) {
-            info.set(0, chunks.get(i).capacity(), times.get(i), MediaCodec.BUFFER_FLAG_KEY_FRAME);
+            long time = times.get(i) + offsetMs * 1000L;
+            if (time < 0 || time > end) continue; // corta o que fica fora do vídeo
+            chunks.get(i).position(0);
+            info.set(0, chunks.get(i).capacity(), time, MediaCodec.BUFFER_FLAG_KEY_FRAME);
             m.writeSampleData(a, chunks.get(i), info);
         }
         m.stop();
@@ -467,6 +498,8 @@ public class AEXRender {
         video.release();
         temp.delete();
         temp = joined;
+        chunks = null;
+        times = null;
     }
 
     private static void drain(boolean end) {
