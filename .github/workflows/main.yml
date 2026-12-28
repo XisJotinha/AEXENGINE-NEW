@@ -6,6 +6,11 @@ on:
   push:
     branches: [developmentalist]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Qual é a versão? (ex: 0.0.2)'
+        required: true
+        type: string
 jobs:
   BuildCaches:
     name: ${{ matrix.name }}
@@ -88,3 +93,39 @@ jobs:
       artifactPath: ${{ matrix.artifactPath }}
       cachePath: ${{matrix.cachePath}}
       cacheLibrariesPath: ${{ matrix.cacheLibrariesPath }}
+
+  Release:
+    name: Release
+    needs: [BuildDesktop, BuildMobile]
+    # pull request compila, mas não publica
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar os builds
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Empacotar
+        run: |
+          mkdir release
+          find dist -name '*.apk' -exec cp {} release/ \;
+          chmod +x dist/H-Slice_0.2.3_linux/H-Slice || true
+          (cd dist/H-Slice_0.2.3_windows && zip -qr ../../release/AEX-Engine-windows.zip .)
+          (cd dist/H-Slice_0.2.3_linux && zip -qr ../../release/AEX-Engine-linux.zip .)
+          ls -l release
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # no push não há pergunta, então usa o número do build
+          VERSION="${VERSION:-build-${{ github.run_number }}}"
+          gh release create "$VERSION" release/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "AEX Engine $VERSION" \
+            --generate-notes
