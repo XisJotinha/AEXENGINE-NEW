@@ -122,10 +122,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          # no push não há pergunta, então usa o número do build
-          VERSION="${VERSION:-build-${{ github.run_number }}}"
-          gh release create "$VERSION" release/* \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "AEX Engine $VERSION" \
-            --generate-notes
+          # a tag é sempre fnf; a versão vai só no título
+          VERSION="${VERSION:-build ${{ github.run_number }}}"
+          REPO="${{ github.repository }}"
+          if gh release view fnf --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload fnf release/* --clobber --repo "$REPO"
+            gh release edit fnf --title "AEX Engine $VERSION" --repo "$REPO"
+          else
+            gh release create fnf release/* --repo "$REPO" \
+              --target "${{ github.sha }}" \
+              --title "AEX Engine $VERSION" \
+              --generate-notes
+          fi
