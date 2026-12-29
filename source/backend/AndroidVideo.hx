@@ -93,9 +93,9 @@ class AndroidVideo
 			throw error;
 		}
 
-		// solta as capturas antigas da RAM (2x por segundo a 60 FPS)
+		// solta as capturas antigas da RAM a cada 10 quadros
 		#if cpp
-		if ((frames + 1) % Std.int(FPS / 2) == 0)
+		if ((frames + 1) % 10 == 0)
 			cpp.vm.Gc.run(true);
 		#end
 
