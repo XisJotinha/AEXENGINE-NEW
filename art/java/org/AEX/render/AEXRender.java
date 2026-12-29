@@ -302,13 +302,19 @@ public class AEXRender {
             muxer.release();
             muxer = null;
             String warning = "";
+            String problem = "";
+            written = 0;
             if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
             else try {
-                addAudio(offsetMs);
+                addAudio(audio, offsetMs);
             } catch (Throwable e) {
-                warning = "\nSalvo sem áudio: " + e;
+                warning = "\nSem áudio: veja Download/aex_audio.txt";
+                problem = "\n\n" + android.util.Log.getStackTraceString(e);
             }
             save();
+            writeAudioReport("arquivos:\n" + audio + "\n\nbitrate=" + audioBits
+                + " atraso_ms=" + offsetMs + " quadros=" + count + " fps=" + fps
+                + "\npedacos_de_audio_gravados=" + written + warning + problem);
             return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)" + warning;
         } catch (Exception e) {
             return "Erro ao salvar: " + e;
@@ -319,6 +325,7 @@ public class AEXRender {
 
     private static short[] mix;
     private static int rate;
+    private static int written; // pedaços de áudio que entraram no vídeo
 
     // o áudio é preparado em segundo plano enquanto o vídeo renderiza
     private static final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
@@ -465,9 +472,15 @@ public class AEXRender {
     }
 
     /* Junta o áudio pronto com o vídeo, aplicando o atraso do início. */
-    private static void addAudio(int offsetMs) throws Exception {
+    private static void addAudio(String audio, int offsetMs) throws Exception {
         if (audioJob == null) throw new IOException("áudio não preparado");
-        audioJob.get(); // espera só o que ainda faltar
+        try {
+            audioJob.get(); // espera só o que ainda faltar
+        } catch (java.util.concurrent.ExecutionException e) {
+            // plano B: com o vídeo pronto há mais memória livre; refaz em 128 kbps
+            audioBits = 128000;
+            encodeAudio(audio.split("\n"));
+        }
         audioJob = null;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         File joined = new File(temp.getParentFile(), "aex_final.mp4");
@@ -492,6 +505,7 @@ public class AEXRender {
             chunks.get(i).position(0);
             info.set(0, chunks.get(i).capacity(), time, MediaCodec.BUFFER_FLAG_KEY_FRAME);
             m.writeSampleData(a, chunks.get(i), info);
+            written++;
         }
         m.stop();
         m.release();
@@ -546,6 +560,23 @@ public class AEXRender {
             while ((n = in.read(buffer)) > 0) o.write(buffer, 0, n);
         }
         temp.delete();
+    }
+
+    private static void writeAudioReport(String text) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            ContentValues v = new ContentValues();
+            v.put("_display_name", "aex_audio.txt");
+            v.put("mime_type", "text/plain");
+            Context context = Extension.mainContext;
+            Uri uri = context.getContentResolver().insert(
+                Uri.parse("content://media/external/downloads"), v);
+            try (OutputStream out = context.getContentResolver().openOutputStream(uri)) {
+                out.write(text.getBytes("UTF-8"));
+            }
+        } catch (Throwable ignored) {
+            // o relatório nunca pode estragar o vídeo
+        }
     }
 
     private static void release() {
