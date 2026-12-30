@@ -314,7 +314,8 @@ public class AEXRender {
             save();
             writeAudioReport("arquivos:\n" + audio + "\n\nbitrate=" + audioBits
                 + " atraso_ms=" + offsetMs + " quadros=" + count + " fps=" + fps
-                + "\npedacos_de_audio_gravados=" + written + warning + problem);
+                + "\npedacos_de_audio_gravados=" + written + audioLog + warning + problem);
+            audioLog.setLength(0);
             return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)" + warning;
         } catch (Exception e) {
             return "Erro ao salvar: " + e;
@@ -326,6 +327,7 @@ public class AEXRender {
     private static short[] mix;
     private static int rate;
     private static int written; // pedaços de áudio que entraram no vídeo
+    private static final StringBuffer audioLog = new StringBuffer(); // vai pro aex_audio.txt
 
     // o áudio é preparado em segundo plano enquanto o vídeo renderiza
     private static final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
@@ -378,9 +380,8 @@ public class AEXRender {
         int idle = 0;
         try {
             while (idle < 1000) {
-                while (!inputDone) {
-                    int in = dec.dequeueInputBuffer(0);
-                    if (in < 0) break;
+                int in = inputDone ? -1 : dec.dequeueInputBuffer(10000);
+                if (in >= 0) {
                         int size = ex.readSampleData(dec.getInputBuffer(in), 0);
                         inputDone = size < 0;
                         dec.queueInputBuffer(in, 0, inputDone ? 0 : size, inputDone ? 0 : ex.getSampleTime(),
@@ -414,7 +415,14 @@ public class AEXRender {
                 } else idle++;
             }
             throw new IOException("decoder travou");
+        } catch (IllegalStateException e) {
+            // o decodificador quebrou: aproveita o que já foi lido
+            if (read == 0) throw e;
+            audioLog.append("\ndecodificador quebrou: ").append(e.getMessage());
         } finally {
+            audioLog.append("\n").append(new File(path).getName())
+                .append(": ").append(new File(path).length()).append(" bytes, lidos ")
+                .append(read / Math.max(1, inRate)).append(" s\n");
             dec.release();
             ex.release();
         }
