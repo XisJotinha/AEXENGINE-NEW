@@ -67,6 +67,15 @@ class AndroidVideo
 		if (error != '') wentPreview = error;
 		else
 		{
+			// tamanho do borrão em centésimos de % da altura do vídeo
+			var blur:Int = switch (ClientPrefs.data.motionBlur)
+			{
+				case 'Leve': 35; // 0,35%
+				case 'Médio': 75; // 0,75%
+				case 'Alto': 160; // 1,60%
+				default: 0;
+			}
+			JNI.createStaticMethod(CLASSE, 'blur', '(I)V')(blur);
 			active = true;
 			audio = audioFiles();
 			var kbps:Null<Int> = Std.parseInt(ClientPrefs.data.renderAudio);
@@ -93,9 +102,9 @@ class AndroidVideo
 			throw error;
 		}
 
-		// solta as capturas antigas da RAM a cada 10 quadros
+		// solta as capturas antigas da RAM (2x por segundo a 60 FPS)
 		#if cpp
-		if ((frames + 1) % 10 == 0)
+		if ((frames + 1) % Std.int(FPS / 2) == 0)
 			cpp.vm.Gc.run(true);
 		#end
 
