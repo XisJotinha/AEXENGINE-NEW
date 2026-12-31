@@ -195,7 +195,7 @@ public class AEXRender {
                             float lx = (mx[a] * (1 - fx) + mx[b] * fx) * (1 - fy) + (mx[c] * (1 - fx) + mx[d] * fx) * fy;
                             float ly = (my[a] * (1 - fx) + my[b] * fx) * (1 - fy) + (my[c] * (1 - fx) + my[d] * fx) * fy;
                             float length = Math.max(Math.abs(lx), Math.abs(ly));
-                            if (length < 1.5f) continue;
+                            if (length < 1.5f || (x < w * .28f && y < h * .15f)) continue; // painel de FPS fica nítido
                             int n = Math.min(16, (int) length / 2 + 2);
                             int r = 0, g = 0, bl = 0;
                             for (int s = 0; s < n; s++) {
