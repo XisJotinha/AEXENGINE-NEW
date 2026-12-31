@@ -25,6 +25,7 @@ import states.InitState;
 	public var renderQuality:String = '720p';
 	public var renderFps:String = '60';
 	public var renderAudio:String = '128';
+	public var motionBlur:String = 'Desligado'; // AEX: só no vídeo renderizado
 	public var gcRate:Int = 0;
 	public var gcMain:Bool = false;
 	public var targetFPS:Float = 60;
