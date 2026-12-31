@@ -124,6 +124,116 @@ public class AEXRender {
 
     public static void done(String message) { show("", 1, message); }
 
+    private static volatile int blurAmount;
+    private static byte[] previous; // brilho reduzido (1/4) do quadro anterior
+    private static final int BLOCK = 8, RANGE = 12; // na imagem reduzida
+
+    public static void blur(int amount) {
+        blurAmount = amount;
+        previous = null;
+    }
+
+    /* Borrão na direção do movimento: compara com o quadro anterior em blocos. */
+    private static byte[] applyBlur(final byte[] rgba, final int w, final int h) throws Exception {
+        if (blurAmount <= 0) return rgba;
+        final float strength = blurAmount / 75f; // Leve 0,47 / Médio 1 / Alto 2,13
+        final int sw = w / 4, sh = h / 4;
+        final byte[] small = new byte[sw * sh];
+        for (int y = 0; y < sh; y++)
+            for (int x = 0; x < sw; x++) {
+                int i = (y * 4 * w + x * 4) * 4;
+                small[y * sw + x] = (byte) (((rgba[i] & 255) + 2 * (rgba[i + 1] & 255) + (rgba[i + 2] & 255)) >> 2);
+            }
+        final byte[] old = previous;
+        previous = small;
+        if (old == null || old.length != small.length) return rgba;
+
+        final int bw = (sw + BLOCK - 1) / BLOCK, bh = (sh + BLOCK - 1) / BLOCK;
+        final float[] mx = new float[bw * bh], my = new float[bw * bh];
+        List<Callable<Object>> search = new ArrayList<Callable<Object>>(THREADS);
+        for (int t = 0; t < THREADS; t++) {
+            final int from = bh * t / THREADS, to = bh * (t + 1) / THREADS;
+            search.add(new Callable<Object>() {
+                public Object call() {
+                    for (int by = from; by < to; by++)
+                        for (int bx = 0; bx < bw; bx++) {
+                            int k = by * bw + bx;
+                            int still = cost(small, old, sw, sh, bx, by, 0, 0, Integer.MAX_VALUE);
+                            if (still < BLOCK * BLOCK * 3) continue; // bloco parado
+                            int best = still, vx = 0, vy = 0;
+                            for (int dy = -RANGE; dy <= RANGE; dy++)
+                                for (int dx = -RANGE; dx <= RANGE; dx++) {
+                                    int penalty = (Math.abs(dx) + Math.abs(dy)) * 4;
+                                    int c = cost(small, old, sw, sh, bx, by, dx, dy, best - penalty) + penalty;
+                                    if (c < best) { best = c; vx = dx; vy = dy; }
+                                }
+                            mx[k] = vx * 4 * strength;
+                            my[k] = vy * 4 * strength;
+                        }
+                    return null;
+                }
+            });
+        }
+        for (Future<Object> job : pool.invokeAll(search)) job.get();
+
+        final byte[] out = rgba.clone();
+        List<Callable<Object>> paint = new ArrayList<Callable<Object>>(THREADS);
+        for (int t = 0; t < THREADS; t++) {
+            final int from = h * t / THREADS, to = h * (t + 1) / THREADS;
+            paint.add(new Callable<Object>() {
+                public Object call() {
+                    for (int y = from; y < to; y++) {
+                        float gy = Math.max(0, Math.min(bh - 1, y / (BLOCK * 4f) - .5f));
+                        int y0 = (int) gy, y1 = Math.min(bh - 1, y0 + 1);
+                        float fy = gy - y0;
+                        for (int x = 0; x < w; x++) {
+                            // mistura os vetores vizinhos para não aparecer quadriculado
+                            float gx = Math.max(0, Math.min(bw - 1, x / (BLOCK * 4f) - .5f));
+                            int x0 = (int) gx, x1 = Math.min(bw - 1, x0 + 1);
+                            float fx = gx - x0;
+                            int a = y0 * bw + x0, b = y0 * bw + x1, c = y1 * bw + x0, d = y1 * bw + x1;
+                            float lx = (mx[a] * (1 - fx) + mx[b] * fx) * (1 - fy) + (mx[c] * (1 - fx) + mx[d] * fx) * fy;
+                            float ly = (my[a] * (1 - fx) + my[b] * fx) * (1 - fy) + (my[c] * (1 - fx) + my[d] * fx) * fy;
+                            float length = Math.max(Math.abs(lx), Math.abs(ly));
+                            if (length < 1.5f) continue;
+                            int n = Math.min(16, (int) length / 2 + 2);
+                            int r = 0, g = 0, bl = 0;
+                            for (int s = 0; s < n; s++) {
+                                float p = (float) s / (n - 1) - .5f;
+                                int px = Math.max(0, Math.min(w - 1, (int) (x + lx * p + .5f)));
+                                int py = Math.max(0, Math.min(h - 1, (int) (y + ly * p + .5f)));
+                                int j = (py * w + px) * 4;
+                                r += rgba[j] & 255;
+                                g += rgba[j + 1] & 255;
+                                bl += rgba[j + 2] & 255;
+                            }
+                            int i = (y * w + x) * 4;
+                            out[i] = (byte) (r / n);
+                            out[i + 1] = (byte) (g / n);
+                            out[i + 2] = (byte) (bl / n);
+                        }
+                    }
+                    return null;
+                }
+            });
+        }
+        for (Future<Object> job : pool.invokeAll(paint)) job.get();
+        return out;
+    }
+
+    /* Diferença entre um bloco atual e o anterior deslocado; para cedo se passar do limite. */
+    private static int cost(byte[] now, byte[] old, int w, int h, int bx, int by, int dx, int dy, int limit) {
+        int sum = 0;
+        for (int j = 0; j < BLOCK && sum < limit; j++) {
+            int y = Math.min(h - 1, by * BLOCK + j), oy = Math.max(0, Math.min(h - 1, y + dy));
+            for (int i = 0; i < BLOCK; i++) {
+                int x = Math.min(w - 1, bx * BLOCK + i), ox = Math.max(0, Math.min(w - 1, x + dx));
+                sum += Math.abs((now[y * w + x] & 255) - (old[oy * w + ox] & 255));
+            }
+        }
+        return sum;
+    }
+
     public static String start(int w, int h, int rate, String fileName) {
         try {
             await(); // nada pode estar codificando aqui
@@ -211,8 +321,8 @@ public class AEXRender {
         String error = await();
         if (error.length() > 0) return error;
         pending = encoder.submit(new Callable<String>() {
-            public String call() {
-                return encodeFrame(rgba, srcW, srcH);
+            public String call() throws Exception {
+                return encodeFrame(applyBlur(rgba, srcW, srcH), srcW, srcH);
             }
         });
         return "";
@@ -302,20 +412,13 @@ public class AEXRender {
             muxer.release();
             muxer = null;
             String warning = "";
-            String problem = "";
-            written = 0;
             if (audio.length() == 0) warning = "\nSem áudio: não achei o Inst.ogg";
             else try {
-                addAudio(audio, offsetMs);
+                addAudio(offsetMs);
             } catch (Throwable e) {
-                warning = "\nSem áudio: veja Download/aex_audio.txt";
-                problem = "\n\n" + android.util.Log.getStackTraceString(e);
+                warning = "\nSalvo sem áudio: " + e;
             }
             save();
-            writeAudioReport("arquivos:\n" + audio + "\n\nbitrate=" + audioBits
-                + " atraso_ms=" + offsetMs + " quadros=" + count + " fps=" + fps
-                + "\npedacos_de_audio_gravados=" + written + audioLog + warning + problem);
-            audioLog.setLength(0);
             return "Renderização de vídeo realizada!\n(vídeo salvo em Download/AEX Render)" + warning;
         } catch (Exception e) {
             return "Erro ao salvar: " + e;
@@ -326,8 +429,6 @@ public class AEXRender {
 
     private static short[] mix;
     private static int rate;
-    private static int written; // pedaços de áudio que entraram no vídeo
-    private static final StringBuffer audioLog = new StringBuffer(); // vai pro aex_audio.txt
 
     // o áudio é preparado em segundo plano enquanto o vídeo renderiza
     private static final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
@@ -380,8 +481,9 @@ public class AEXRender {
         int idle = 0;
         try {
             while (idle < 1000) {
-                int in = inputDone ? -1 : dec.dequeueInputBuffer(10000);
-                if (in >= 0) {
+                while (!inputDone) {
+                    int in = dec.dequeueInputBuffer(0);
+                    if (in < 0) break;
                         int size = ex.readSampleData(dec.getInputBuffer(in), 0);
                         inputDone = size < 0;
                         dec.queueInputBuffer(in, 0, inputDone ? 0 : size, inputDone ? 0 : ex.getSampleTime(),
@@ -415,14 +517,7 @@ public class AEXRender {
                 } else idle++;
             }
             throw new IOException("decoder travou");
-        } catch (IllegalStateException e) {
-            // o decodificador quebrou: aproveita o que já foi lido
-            if (read == 0) throw e;
-            audioLog.append("\ndecodificador quebrou: ").append(e.getMessage());
         } finally {
-            audioLog.append("\n").append(new File(path).getName())
-                .append(": ").append(new File(path).length()).append(" bytes, lidos ")
-                .append(read / Math.max(1, inRate)).append(" s\n");
             dec.release();
             ex.release();
         }
@@ -480,15 +575,9 @@ public class AEXRender {
     }
 
     /* Junta o áudio pronto com o vídeo, aplicando o atraso do início. */
-    private static void addAudio(String audio, int offsetMs) throws Exception {
+    private static void addAudio(int offsetMs) throws Exception {
         if (audioJob == null) throw new IOException("áudio não preparado");
-        try {
-            audioJob.get(); // espera só o que ainda faltar
-        } catch (java.util.concurrent.ExecutionException e) {
-            // plano B: com o vídeo pronto há mais memória livre; refaz em 128 kbps
-            audioBits = 128000;
-            encodeAudio(audio.split("\n"));
-        }
+        audioJob.get(); // espera só o que ainda faltar
         audioJob = null;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         File joined = new File(temp.getParentFile(), "aex_final.mp4");
@@ -513,7 +602,6 @@ public class AEXRender {
             chunks.get(i).position(0);
             info.set(0, chunks.get(i).capacity(), time, MediaCodec.BUFFER_FLAG_KEY_FRAME);
             m.writeSampleData(a, chunks.get(i), info);
-            written++;
         }
         m.stop();
         m.release();
@@ -570,24 +658,8 @@ public class AEXRender {
         temp.delete();
     }
 
-    private static void writeAudioReport(String text) {
-        if (Build.VERSION.SDK_INT < 29) return;
-        try {
-            ContentValues v = new ContentValues();
-            v.put("_display_name", "aex_audio.txt");
-            v.put("mime_type", "text/plain");
-            Context context = Extension.mainContext;
-            Uri uri = context.getContentResolver().insert(
-                Uri.parse("content://media/external/downloads"), v);
-            try (OutputStream out = context.getContentResolver().openOutputStream(uri)) {
-                out.write(text.getBytes("UTF-8"));
-            }
-        } catch (Throwable ignored) {
-            // o relatório nunca pode estragar o vídeo
-        }
-    }
-
     private static void release() {
+        previous = null;
         try { if (codec != null) { codec.stop(); codec.release(); } } catch (Exception ignored) {}
         try { if (muxer != null) muxer.release(); } catch (Exception ignored) {}
         codec = null;
