@@ -53,6 +53,13 @@ class MemoryOptionsSubState extends BaseOptionsMenu
 			STRING,
 			['8', '16', '32', '64', '128', '192']);
 		addOption(option);
+
+		var option:Option = new Option('Motion Blur',
+			"Rastro de movimento no vídeo renderizado. Alto deixa mais borrado.",
+			'motionBlur',
+			STRING,
+			['Desligado', 'Leve', 'Médio', 'Alto']);
+		addOption(option);
 		#end
 
 		super();
