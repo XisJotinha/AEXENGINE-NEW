@@ -107,7 +107,7 @@ jobs:
     permissions:
       contents: write
     env:
-      VERSAO: ${{ inputs.versao }}
+      VERSAO_DIGITADA: ${{ inputs.versao }}
       DESCRICAO: ${{ inputs.descricao }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -121,13 +121,16 @@ jobs:
         with:
           path: artifacts
 
+      - name: Limpar versão
+        run: echo "VERSAO=$(printf '%s' "$VERSAO_DIGITADA" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+
       - name: Empacotar
         run: |
           mkdir dist
           chmod +x artifacts/*linux*/* || true
-          (cd artifacts/*windows* && zip -qr ../../dist/AEX-Engine-$VERSAO-windows.zip .)
-          (cd artifacts/*linux* && zip -qr ../../dist/AEX-Engine-$VERSAO-linux.zip .)
-          cp "$(find artifacts/*android* -name '*.apk' | head -n 1)" dist/AEX-Engine-$VERSAO-android.apk
+          (cd artifacts/*windows* && zip -qr ../../dist/AEX-Engine_$VERSAO-Windows.zip .)
+          (cd artifacts/*linux* && tar -czf ../../dist/AEX-Engine_$VERSAO-Linux.tar.gz .)
+          cp "$(find artifacts/*android* -name '*.apk' | head -n 1)" dist/AEX-Engine_$VERSAO-Android.apk
 
       - name: Criar descrição
         run: |
@@ -137,9 +140,9 @@ jobs:
             printf '%b\n' "$DESCRICAO"
             echo
             echo "### Downloads"
-            echo "- **Android:** AEX-Engine-$VERSAO-android.apk"
-            echo "- **Windows:** AEX-Engine-$VERSAO-windows.zip"
-            echo "- **Linux:** AEX-Engine-$VERSAO-linux.zip"
+            echo "- **Android:** AEX-Engine_$VERSAO-Android.apk"
+            echo "- **Windows:** AEX-Engine_$VERSAO-Windows.zip"
+            echo "- **Linux:** AEX-Engine_$VERSAO-Linux.tar.gz"
             echo
             echo "### O que mudou"
             if [ -n "$ANTERIOR" ]; then
@@ -154,6 +157,6 @@ jobs:
         run: |
           gh release create "v$VERSAO-build.$GITHUB_RUN_NUMBER" dist/* \
             --target "$GITHUB_SHA" \
-            --title "AEX Engine $VERSAO (build $GITHUB_RUN_NUMBER)" \
+            --title "AEX-Engine-$VERSAO" \
             --notes-file notas.md | tee link.txt
           echo "Release: $(cat link.txt)" >> "$GITHUB_STEP_SUMMARY"
