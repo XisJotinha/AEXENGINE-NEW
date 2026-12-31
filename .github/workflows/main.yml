@@ -6,6 +6,15 @@ on:
   push:
     branches: [developmentalist]
   workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão da Engine (ex.: 0.0.2)"
+        required: true
+        type: string
+      descricao:
+        description: "Descrição da release (use \\n para pular linha)"
+        required: true
+        type: string
 jobs:
   BuildCaches:
     name: ${{ matrix.name }}
@@ -93,12 +102,13 @@ jobs:
   Release:
     name: Release
     needs: [BuildDesktop, BuildMobile]
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      VERSAO: 0.0.2
+      VERSAO: ${{ inputs.versao }}
+      DESCRICAO: ${{ inputs.descricao }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
@@ -124,7 +134,7 @@ jobs:
           ANTERIOR=$(git describe --tags --abbrev=0 2>/dev/null || true)
           {
             echo "## AEX Engine $VERSAO"
-            echo "Fork brasileiro da H-Slice (Friday Night Funkin')."
+            printf '%b\n' "$DESCRICAO"
             echo
             echo "### Downloads"
             echo "- **Android:** AEX-Engine-$VERSAO-android.apk"
@@ -140,8 +150,10 @@ jobs:
           } > notas.md
 
       - name: Publicar release
+        shell: bash # falha se o gh falhar
         run: |
           gh release create "v$VERSAO-build.$GITHUB_RUN_NUMBER" dist/* \
             --target "$GITHUB_SHA" \
             --title "AEX Engine $VERSAO (build $GITHUB_RUN_NUMBER)" \
-            --notes-file notas.md
+            --notes-file notas.md | tee link.txt
+          echo "Release: $(cat link.txt)" >> "$GITHUB_STEP_SUMMARY"
