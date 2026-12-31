@@ -6,11 +6,6 @@ on:
   push:
     branches: [developmentalist]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Qual é a versão? (ex: 0.0.2)'
-        required: true
-        type: string
 jobs:
   BuildCaches:
     name: ${{ matrix.name }}
@@ -94,43 +89,59 @@ jobs:
       cachePath: ${{matrix.cachePath}}
       cacheLibrariesPath: ${{ matrix.cacheLibrariesPath }}
 
+
   Release:
     name: Release
     needs: [BuildDesktop, BuildMobile]
-    # pull request compila, mas não publica
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSAO: 0.0.2
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # precisa do histórico para listar os commits
+
       - name: Baixar os builds
         uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: artifacts
 
       - name: Empacotar
         run: |
-          mkdir release
-          find dist -name '*.apk' -exec cp {} release/ \;
-          chmod +x dist/H-Slice_0.2.3_linux/H-Slice || true
-          (cd dist/H-Slice_0.2.3_windows && zip -qr ../../release/AEX-Engine-windows.zip .)
-          (cd dist/H-Slice_0.2.3_linux && zip -qr ../../release/AEX-Engine-linux.zip .)
-          ls -l release
+          mkdir dist
+          chmod +x artifacts/*linux*/* || true
+          (cd artifacts/*windows* && zip -qr ../../dist/AEX-Engine-$VERSAO-windows.zip .)
+          (cd artifacts/*linux* && zip -qr ../../dist/AEX-Engine-$VERSAO-linux.zip .)
+          cp "$(find artifacts/*android* -name '*.apk' | head -n 1)" dist/AEX-Engine-$VERSAO-android.apk
 
-      - name: Publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+      - name: Criar descrição
         run: |
-          # a tag é sempre fnf; a versão vai só no título
-          VERSION="${VERSION:-build ${{ github.run_number }}}"
-          REPO="${{ github.repository }}"
-          if gh release view fnf --repo "$REPO" > /dev/null 2>&1; then
-            gh release upload fnf release/* --clobber --repo "$REPO"
-            gh release edit fnf --title "AEX Engine $VERSION" --repo "$REPO"
-          else
-            gh release create fnf release/* --repo "$REPO" \
-              --target "${{ github.sha }}" \
-              --title "AEX Engine $VERSION" \
-              --generate-notes
-          fi
+          ANTERIOR=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          {
+            echo "## AEX Engine $VERSAO"
+            echo "Fork brasileiro da H-Slice (Friday Night Funkin')."
+            echo
+            echo "### Downloads"
+            echo "- **Android:** AEX-Engine-$VERSAO-android.apk"
+            echo "- **Windows:** AEX-Engine-$VERSAO-windows.zip"
+            echo "- **Linux:** AEX-Engine-$VERSAO-linux.zip"
+            echo
+            echo "### O que mudou"
+            if [ -n "$ANTERIOR" ]; then
+              git log "$ANTERIOR..HEAD" --no-merges --pretty='- %s (%h)'
+            else
+              git log -20 --no-merges --pretty='- %s (%h)'
+            fi
+          } > notas.md
+
+      - name: Publicar release
+        run: |
+          gh release create "v$VERSAO-build.$GITHUB_RUN_NUMBER" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "AEX Engine $VERSAO (build $GITHUB_RUN_NUMBER)" \
+            --notes-file notas.md
