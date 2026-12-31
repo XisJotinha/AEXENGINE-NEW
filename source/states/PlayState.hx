@@ -960,6 +960,10 @@ class PlayState extends MusicBeatState
 		#if (TOUCH_CONTROLS_ALLOWED)
 		addTouchPad('NONE', 'P');
 		addTouchPadCamera();
+		#if TOUCH_CONTROLS_ALLOWED
+		// AEX: o botão de pausa não aparece no vídeo renderizado (voltar do Android ainda pausa)
+		if (ffmpegMode && touchPad != null) touchPad.visible = false;
+		#end
 		#end
 
 		super.create();
