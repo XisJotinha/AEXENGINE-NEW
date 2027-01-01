@@ -77,8 +77,7 @@ public class AEXRender {
                 return;
             }
             paint.setTextSize(h * .04f);
-            c.drawText("Renderizando... (curiosidade: o XisJotinha fez", w / 2, t + h * .1f, paint);
-            c.drawText("um larp histórico no Gemini),", w / 2, t + h * .16f, paint);
+            c.drawText("Renderizando...", w / 2, t + h * .1f, paint);
             paint.setTextSize(h * .09f);
             c.drawText(time, w / 2, h * .55f, paint);
             float bl = l + w * .03f, br = r - w * .03f, bt = h * .65f, bb = h * .75f;
@@ -122,7 +121,38 @@ public class AEXRender {
 
     public static void progress(String time, float value) { show(time, value, null); }
 
-    public static void done(String message) { show("", 1, message); }
+    public static void done(String message) {
+        if (message.contains("Erro") || message.contains("travou") || message.contains("sem áudio:"))
+            saveError(message);
+        show("", 1, message);
+    }
+
+    /* Salva o erro em Download/AeX Render Errors/aex_rendercrash.txt */
+    private static void saveError(String message) {
+        try {
+            OutputStream out;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put("_display_name", "aex_rendercrash.txt");
+                v.put("mime_type", "text/plain");
+                v.put("relative_path", "Download/AeX Render Errors");
+                Context context = Extension.mainContext;
+                Uri uri = context.getContentResolver().insert(
+                    Uri.parse("content://media/external/downloads"), v);
+                out = context.getContentResolver().openOutputStream(uri);
+            } else {
+                File dir = new File(Environment.getExternalStorageDirectory(), "Download/AeX Render Errors");
+                dir.mkdirs();
+                out = new FileOutputStream(new File(dir, "aex_rendercrash.txt"));
+            }
+            try (OutputStream o = out) {
+                String text = new java.util.Date() + "\n\n" + message;
+                o.write(text.getBytes("UTF-8"));
+            }
+        } catch (Throwable ignored) {
+            // salvar o erro nunca pode fechar o jogo
+        }
+    }
 
     private static volatile int blurAmount;
     private static byte[] previous; // brilho reduzido (1/4) do quadro anterior
