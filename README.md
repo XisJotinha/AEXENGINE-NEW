@@ -24,7 +24,7 @@ Ela foi feita para jogar charts pesados com **BOTPLAY**, não para jogo comum. D
 
 ## O que tem
 
-- **Rendering Mode (Android):** gera o vídeo em MP4 direto pela engine, sem gravar a tela. *Ainda experimental, principalmente o áudio.*
+- **Rendering Mode (Android):** gera o vídeo em MP4 direto pela engine, sem gravar a tela.
   - Qualidade de 144p a 2160p (limitada à resolução da tela)
   - 15, 30, 45 ou 60 FPS
   - Bitrate do áudio de 8 a 192 kbps
