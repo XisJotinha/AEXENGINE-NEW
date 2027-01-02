@@ -8,6 +8,7 @@ import states.InitState;
 
 // Add a variable here and it will get automatically saved
 @:structInit class SaveVariables {
+	public var playableChar:String = ''; // Character Playable ('' = padrão da música)
 	// Mobile and Mobile Controls Releated
 	public var extraHints:String = "NONE"; // hitbox extra hint option
 	public var hitbox2:Bool = true; // hitbox extra button position option
