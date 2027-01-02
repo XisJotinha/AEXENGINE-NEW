@@ -661,7 +661,18 @@ class PlayState extends MusicBeatState
 		dadGroup.add(dad);
 
 		var playable:String = ClientPrefs.data.playableChar;
+		#if MODS_ALLOWED
+		// libera a pasta do mod do personagem, mesmo que ele não seja global
+		if (playable != null && playable != '')
+			for (mod in Mods.parseList().enabled)
+				if (sys.FileSystem.exists(Paths.mods(mod + '/characters/' + playable + '.json')))
+				{
+					if (!Mods.getGlobalMods().contains(mod)) Mods.getGlobalMods().push(mod);
+					break;
+				}
+		#end
 		boyfriend = new Character(0, 0, (playable == null || playable == '') ? SONG.player1 : playable, true);
+		if (playable != null && playable != '') options.PlayableSubState.mirrorForPlayer(boyfriend, playable);
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
 
