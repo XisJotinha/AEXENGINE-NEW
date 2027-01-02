@@ -18,7 +18,6 @@ class PlayableSubState extends MusicBeatSubstate
 	var preview:FlxGroup;
 	var nameText:FlxText;
 	var modText:FlxText;
-	var backText:FlxText;
 	var oldMod:String;
 
 	override function create()
@@ -49,14 +48,17 @@ class PlayableSubState extends MusicBeatSubstate
 		label(35, 'Escolha seu personagem ;).', 48);
 		nameText = label(FlxG.height - 160, '', 44);
 		modText = label(FlxG.height - 90, '', 24);
-		label(FlxG.height - 45, '<  toque nos lados  |  no meio para escolher  >', 18);
-		backText = new FlxText(20, 20, 0, 'VOLTAR', 28);
-		add(backText);
+		label(FlxG.height - 45, 'setas: trocar  |  A: escolher  |  B: sair', 18);
 
 		cur = Std.int(Math.max(0, names.indexOf(ClientPrefs.data.playableChar)));
 		forEach(function(obj) if (Std.isOfType(obj, FlxSprite)) cast(obj, FlxSprite).scrollFactor.set());
 		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
 		showChar();
+
+		#if TOUCH_CONTROLS_ALLOWED
+		addTouchPad('LEFT_RIGHT', 'A_B');
+		addTouchPadCamera();
+		#end
 	}
 
 	function band(y:Float, h:Int)
@@ -85,6 +87,7 @@ class PlayableSubState extends MusicBeatSubstate
 
 		var name = names[cur];
 		nameText.text = name == '' ? 'Padrão da música' : name;
+		if (name == ClientPrefs.data.playableChar) nameText.text += ' (escolhido)';
 		modText.text = name == '' ? '' : 'NOME DO MOD: ' + mods[cur];
 		if (name == '') return;
 
@@ -104,19 +107,16 @@ class PlayableSubState extends MusicBeatSubstate
 		super.update(elapsed);
 		if (wait > 0) { wait -= elapsed; return; }
 
+		// só o B fecha o menu
+		if (controls.BACK)
+		{
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+			close();
+			return;
+		}
 		if (controls.UI_LEFT_P) move(-1);
 		if (controls.UI_RIGHT_P) move(1);
-		if (controls.BACK) { close(); return; }
-		if (controls.ACCEPT) { choose(); return; }
-
-		for (touch in FlxG.touches.justStarted())
-		{
-			if (touch.overlaps(backText, cameras[0])) { close(); return; }
-			var x = touch.getScreenPosition(cameras[0]).x;
-			if (x < FlxG.width / 3) move(-1);
-			else if (x > FlxG.width * 2 / 3) move(1);
-			else { choose(); return; }
-		}
+		if (controls.ACCEPT) choose();
 	}
 
 	function move(change:Int)
@@ -131,6 +131,6 @@ class PlayableSubState extends MusicBeatSubstate
 		ClientPrefs.data.playableChar = names[cur];
 		ClientPrefs.saveSettings();
 		FlxG.sound.play(Paths.sound('confirmMenu'));
-		close();
+		showChar();
 	}
 }
