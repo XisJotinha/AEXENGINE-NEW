@@ -4,9 +4,8 @@ import objects.Character;
 import flixel.group.FlxGroup;
 import flixel.util.FlxGradient;
 import sys.FileSystem;
-import sys.io.File;
 
-// Lê data/playables.txt dos mods globais (um personagem por linha)
+// Lista os personagens de todos os mods ativados
 class PlayableSubState extends MusicBeatSubstate
 {
 	var names:Array<String> = [''];
@@ -25,14 +24,19 @@ class PlayableSubState extends MusicBeatSubstate
 		super.create();
 		oldMod = Mods.currentModDirectory;
 
-		for (mod in Mods.getGlobalMods())
+		for (mod in Mods.parseList().enabled)
 		{
-			var path = Paths.mods(mod + '/data/playables.txt');
-			if (!FileSystem.exists(path)) continue;
-			for (line in File.getContent(path).split('\n'))
+			// todo .json em characters/ vira um personagem jogável
+			var folder = Paths.mods(mod + '/characters');
+			if (!FileSystem.exists(folder) || !FileSystem.isDirectory(folder)) continue;
+
+			var files = FileSystem.readDirectory(folder);
+			files.sort(function(x, y) return x < y ? -1 : (x > y ? 1 : 0));
+			for (file in files)
 			{
-				var name = StringTools.trim(line);
-				if (name == '') continue;
+				if (!StringTools.endsWith(file, '.json')) continue;
+				var name = file.substr(0, file.length - 5);
+				if (names.contains(name)) continue;
 				names.push(name);
 				mods.push(mod);
 			}
@@ -76,6 +80,46 @@ class PlayableSubState extends MusicBeatSubstate
 		return txt;
 	}
 
+	// personagem feito pra oponente: troca esquerda/direita e espelha os offsets.
+	// Nomes começando com "bf" ou terminando em "-player" já são de player.
+	public static function mirrorForPlayer(char:Character, name:String)
+	{
+		var low = name.toLowerCase();
+		if (StringTools.startsWith(low, 'bf') || StringTools.endsWith(low, '-player')) return;
+
+		for (anim in [for (key in char.animOffsets.keys()) if (StringTools.startsWith(key, 'singLEFT')) key])
+		{
+			var other = 'singRIGHT' + anim.substr(8);
+			var a = char.animation.getByName(anim);
+			var b = char.animation.getByName(other);
+			if (a == null || b == null) continue;
+
+			var frames = a.frames;
+			a.frames = b.frames;
+			b.frames = frames;
+
+			var offset = char.animOffsets.get(anim);
+			char.animOffsets.set(anim, char.animOffsets.get(other));
+			char.animOffsets.set(other, offset);
+		}
+
+		var idle = char.animOffsets.exists('idle') ? 'idle' : 'danceLeft';
+		var base = char.animation.getByName(idle);
+		if (base == null || !char.animOffsets.exists(idle)) return;
+
+		var baseX:Float = char.animOffsets.get(idle)[0];
+		var baseW:Float = char.frames.frames[base.frames[0]].sourceSize.x;
+		for (key in [for (k in char.animOffsets.keys()) k])
+		{
+			var a = char.animation.getByName(key);
+			if (a == null) continue;
+			var off = char.animOffsets.get(key);
+			var w:Float = char.frames.frames[a.frames[0]].sourceSize.x;
+			char.animOffsets.set(key, [baseX + (w - baseW) * char.scale.x - (off[0] - baseX), off[1]]);
+		}
+		char.dance();
+	}
+
 	function showChar()
 	{
 		if (char != null)
@@ -92,7 +136,9 @@ class PlayableSubState extends MusicBeatSubstate
 		if (name == '') return;
 
 		Mods.currentModDirectory = mods[cur];
+		if (!Mods.getGlobalMods().contains(mods[cur])) Mods.getGlobalMods().push(mods[cur]);
 		char = new Character(0, 0, name, true);
+		mirrorForPlayer(char, name);
 		var s = (FlxG.height - 360) / char.height;
 		char.scale.set(char.scale.x * s, char.scale.y * s);
 		char.updateHitbox();
