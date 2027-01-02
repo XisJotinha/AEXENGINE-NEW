@@ -1,4 +1,4 @@
-  package options;
+ package options;
 
   import mikolka.funkin.custom.mobile.MobileScaleMode;
   import mikolka.vslice.components.crash.UserErrorSubstate;
@@ -97,9 +97,7 @@
   BaseGameSubState());
                           #if (TOUCH_CONTROLS_ALLOWED ||
   mobile)
-                          case 'Mobile Options':
-                                  openSubState(new
-  mobile.options.MobileOptionsSubState());
+                          case 'Mobile Options':                                             openSubState(new           mobile.options.MobileOptionsSubState());
                           #end
                           case 'Export & Import Settings':
                                   openSubState(new
@@ -108,52 +106,40 @@
                                   openSubState(new
   options.CharacterEditorSubState());
                   }
-          }
-
-          var selectorLeft:Alphabet;
+          }                                                                                                                     var selectorLeft:Alphabet;
           var selectorRight:Alphabet;
 
-          override function create()
-          {
+          override function create()                                 {
                   mainCam = initPsychCamera();
                   funnyCam = new FlxCamera();
-                  funnyCam.bgColor.alpha = 0;
-                  FlxG.cameras.add(funnyCam, false);
+                  funnyCam.bgColor.alpha = 0;                                FlxG.cameras.add(funnyCam, false);
 
                   camFollow = new FlxObject(0, 0, 1, 1);
                   camFollowPos = new FlxObject(0, 0, 1, 1);
                   add(camFollow);
                   add(camFollowPos);
                   FlxG.cameras.list[FlxG.cameras.list.index
-  Of(funnyCam)].follow(camFollowPos);
-
-                  #if DISCORD_ALLOWED
-                  DiscordClient.changePresence("Options
+  Of(funnyCam)].follow(camFollowPos);                      
+                  #if DISCORD_ALLOWED                                        DiscordClient.changePresence("Options
   Menu", null);
                   #end
 
                   var bg:FlxSprite = new
-  FlxSprite().loadGraphic(Paths.image('menuDesat'));
-                  bg.antialiasing =
+  FlxSprite().loadGraphic(Paths.image('menuDesat'));                         bg.antialiasing =
   ClientPrefs.data.antialiasing;
                   bg.color = 0xFFea71fd;
                   bg.setGraphicSize(Std.int(bg.width *
-  1.175));
-                  bg.updateHitbox();
+  1.175));                                                                   bg.updateHitbox();
 
                   bg.screenCenter();
                   add(bg);
+                                                                             grpOptions = new
+  FlxTypedGroup<Alphabet>();                                                 add(grpOptions);
 
-                  grpOptions = new
-  FlxTypedGroup<Alphabet>();
-                  add(grpOptions);
-
-                  for (num => option in options)
-                  {
+                  for (num => option in options)                             {
                           var optionText:Alphabet = new
   Alphabet(0, 0, Language.getPhrase('options_$option',
-  option), true);
-                          optionText.setScale(0.75);
+  option), true);                                                                    optionText.setScale(0.75);
                           optionText.screenCenter();
                           optionText.y += (60 * (num -
   (options.length / 2))) + 30;
@@ -161,16 +147,12 @@
                   }
 
                   selectorLeft = new Alphabet(0, 0, '>>>',
-  true);
-                  selectorLeft.alignment = RIGHT;
+  true);                                                                     selectorLeft.alignment = RIGHT;
                   selectorLeft.setScale(2/3);
                   add(selectorLeft);
-                  selectorRight = new Alphabet(0, 0, '<<<',
-  true);
-                  selectorRight.setScale(2/3);
-                  add(selectorRight);
-
-                  changeSelection();
+                  selectorRight = new Alphabet(0, 0, '<<<',  true);
+                  selectorRight.setScale(2/3);                               add(selectorRight);
+                                                                             changeSelection();
                   ClientPrefs.saveSettings();
 
                   // Get this setting in this timing
@@ -178,15 +160,12 @@
   MobileOptionsSubState.lastStorageType =
   ClientPrefs.data.storageType; #end
 
-                  #if (target.threaded)
-                  Thread.create(()->{
+                  #if (target.threaded)                                      Thread.create(()->{
                           mutex.acquire();
 
-                          for (music in
-  VisualsSettingsSubState.pauseMusics)
+                          for (music in                      VisualsSettingsSubState.pauseMusics)
                           {
-                                  if (music.toLowerCase()
-  != "none")
+                                  if (music.toLowerCase()    != "none")
 
   Paths.music(Paths.formatToSongPath(music));
                           }
@@ -200,8 +179,7 @@
 
                   var button = new
   TouchZone(90,270,FlxG.width,100,FlxColor.PURPLE);
-
-                  var scroll = new ScrollableObject(-0.01,1
+                                                                             var scroll = new ScrollableObject(-0.01,1
   00,0,FlxG.width-200,FlxG.height,button);
                   scroll.onPartialScroll.add(delta ->
   changeSelection(delta,false));
@@ -224,8 +202,7 @@
 
           override function closeSubState()
           {
-                  super.closeSubState();
-                  ClientPrefs.saveSettings();
+                  super.closeSubState();                                     ClientPrefs.saveSettings();
                   #if DISCORD_ALLOWED
                   DiscordClient.changePresence("Options
   Menu", null);
@@ -233,85 +210,64 @@
                   controls.isInSubstate = false;
                   persistentUpdate = funnyCam.visible =
   true;
-
-                  #if TOUCH_CONTROLS_ALLOWED
+                                                                             #if TOUCH_CONTROLS_ALLOWED
                   removeTouchPad();
                   addTouchPad('UP_DOWN', 'A_B');
                   #end
           }
 
-          override function update(elapsed:Float) {
-                  super.update(elapsed);
+          override function update(elapsed:Float) {                          super.update(elapsed);
                   if (exiting) return;
 
                   if (controls.UI_UP_P ||
   controls.UI_DOWN_P)
                   {
                           changeSelection(controls.UI_UP_P
-  ? -1 : 1, true);
-                  }
-
+  ? -1 : 1, true);                                                           }                                        
                   if (FlxG.mouse.wheel != 0)
                   {
-                          changeSelection(FlxG.mouse.wheel,
-  true, true);
+                          changeSelection(FlxG.mouse.wheel,  true, true);
                   }
 
-                  // var lerpVal:Float = Math.max(0,
-  Math.min(1, elapsed * 7.5));
+                  // var lerpVal:Float = Math.max(0,         Math.min(1, elapsed * 7.5));
                   // camFollowPos.setPosition(635,
   FlxMath.lerp(camFollowPos.y, camFollow.y, lerpVal));
 
                   var bullShit:Int = 0;
-
-                  for (item in grpOptions.members)
+                                                                             for (item in grpOptions.members)
                   {
                           item.targetY = bullShit -
-  curSelected;
-                          bullShit++;
+  curSelected;                                                                       bullShit++;
 
-                          var thing:Float = 0;
-                          if (item.targetY == 0) {
-
-  if(grpOptions.members.length > 6) {
+                          var thing:Float = 0;                                       if (item.targetY == 0) {
+                                                             if(grpOptions.members.length > 6) {
                                           thing =
-  grpOptions.members.length * 2;
-                                  }
+  grpOptions.members.length * 2;                                                             }
                                   //
   camFollow.setPosition(635, item.getGraphicMidpoint().y +
   100 - thing);
-                          }
-                  }
+                          }                                                  }
 
                   if (controls.BACK)
                   {
 
-  FlxG.sound.play(Paths.sound('cancelMenu'),
-  ClientPrefs.data.sfxVolume);
-                          exiting = false;
+  FlxG.sound.play(Paths.sound('cancelMenu'),                 ClientPrefs.data.sfxVolume);                                                       exiting = false;
                           if(onPlayState)
                           {
+                                                             StageData.loadDirectory(PlayState.SONG);
 
-  StageData.loadDirectory(PlayState.SONG);
-
-  LoadingState.loadAndSwitchState(new PlayState());
-                                  FlxG.sound.music.volume =
-  0;
-                          }
+  LoadingState.loadAndSwitchState(new PlayState());                                          FlxG.sound.music.volume =
+  0;                                                                                 }
                           else
-  MusicBeatState.switchState(new MainMenuState());
-                  }
-                  else if (controls.ACCEPT)
+  MusicBeatState.switchState(new MainMenuState());                           }                                                          else if (controls.ACCEPT)
   openSelectedSubstate(options[curSelected]);
           }
 
           function changeSelection(delta:Float = 0,
-  usePrecision:Bool = false, isWheel:Bool = false)
-          {
+  usePrecision:Bool = false, isWheel:Bool = false)                   {
                   if(usePrecision) {
                           curSelected =
-  FlxMath.wrap(curSelected + Std.int(delta), 0,
-  options.length - 1);
+  FlxMath.wrap(curSelected + Std.int(delta), 0,              options.length - 1);
                           curSelectedPartial = curSelected;
                   } else {
                           curSelectedPartial =
@@ -319,42 +275,33 @@
   options.length - 1);
                           curSelected =
   Math.round(curSelectedPartial);
-                  }
 
                   if (usePrecision || curSelected !=
   Math.round(curSelectedPartial)) {
 
   FlxG.sound.play(Paths.sound('scrollMenu'), (isWheel ? 0.4
-  : 1) * ClientPrefs.data.sfxVolume);
-                  }
+  : 1) * ClientPrefs.data.sfxVolume);                                        }
 
                   for (num => item in grpOptions.members)
                   {
                           item.targetY = num -
   curSelectedPartial;
-                          item.alpha = 0.6;
-                          if (num == curSelected)
-                          {
+                          item.alpha = 0.6;                                          if (num == curSelected)                                    {
                                   item.alpha = 1;
                                   selectorLeft.x = item.x -
   140;
                                   selectorLeft.y =
-  selectorRight.y = item.y + 7;
-                                  selectorRight.x = item.x
-  + item.width + 35;
-                          }
-                  }
+  selectorRight.y = item.y + 7;                                                              selectorRight.x = item.x   + item.width + 35;
+                          }                                                  }
           }
-
-          override function destroy()
+                                                                     override function destroy()
           {
                   ClientPrefs.loadPrefs();
                   if (!ClientPrefs.data.disableGC &&
   !MemoryUtil.isGcEnabled) {
                           MemoryUtil.enable();
                           MemoryUtil.collect(true);
-                          MemoryUtil.compact();
-                  }
+                          MemoryUtil.compact();                              }
                   super.destroy();
           }
-  }
+}
