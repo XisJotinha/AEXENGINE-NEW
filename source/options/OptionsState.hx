@@ -25,6 +25,7 @@ class OptionsState extends MusicBeatState
 		'Graphics',
 		'Visuals',
 		'Gameplay',
+		'Character Playable',
 		'P-Slice Options',
 		#if (TOUCH_CONTROLS_ALLOWED || mobile) 'Mobile Options', #end
 		'Export & Import Settings'
@@ -73,6 +74,8 @@ class OptionsState extends MusicBeatState
 				openSubState(new options.VisualsSettingsSubState());
 			case 'Gameplay':
 				openSubState(new options.GameplaySettingsSubState());
+			case 'Character Playable':
+				openSubState(new options.PlayableSubState());
 			case 'Adjust Delay and Combo':
 				MusicBeatState.switchState(new options.NoteOffsetState());
 			case 'P-Slice Options':
@@ -123,7 +126,7 @@ class OptionsState extends MusicBeatState
 			var optionText:Alphabet = new Alphabet(0, 0, Language.getPhrase('options_$option', option), true);
 			optionText.setScale(0.75);
 			optionText.screenCenter();
-			optionText.y += (60 * (num - (options.length / 2))) + 30;
+			optionText.y += (54 * (num - (options.length / 2))) + 30;
 			grpOptions.add(optionText);
 		}
 
