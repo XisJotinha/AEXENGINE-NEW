@@ -15,6 +15,18 @@ on:
         description: "Descrição da release (use \\n para pular linha)"
         required: true
         type: string
+      tipo:
+        description: "Tipo de release"
+        required: true
+        type: choice
+        options: [pre-release, latest]
+        default: pre-release
+      estado:
+        description: "Já passou nos testes?"
+        required: true
+        type: choice
+        options: [experimental, estavel]
+        default: experimental
 jobs:
   BuildCaches:
     name: ${{ matrix.name }}
@@ -110,6 +122,8 @@ jobs:
       VERSAO_DIGITADA: ${{ inputs.versao }}
       DESCRICAO: ${{ inputs.descricao }}
       GH_TOKEN: ${{ github.token }}
+      TIPO: ${{ inputs.tipo }}
+      ESTADO: ${{ inputs.estado }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -136,6 +150,10 @@ jobs:
         run: |
           {
             echo "## AEX Engine $VERSAO"
+            if [ "$ESTADO" = "experimental" ]; then
+              echo "> **Experimental:** pode ter bugs."
+              echo
+            fi
             printf '%b\n' "$DESCRICAO"
             echo
             echo "### Downloads"
@@ -147,8 +165,12 @@ jobs:
       - name: Publicar release
         shell: bash # falha se o gh falhar
         run: |
+          TITULO="AEX-Engine-$VERSAO"
+          if [ "$ESTADO" = "experimental" ]; then TITULO="$TITULO (Experimental)"; fi
+          if [ "$TIPO" = "latest" ]; then FLAG="--latest"; else FLAG="--prerelease"; fi
           gh release create "v$VERSAO-build.$GITHUB_RUN_NUMBER" dist/* \
             --target "$GITHUB_SHA" \
-            --title "AEX-Engine-$VERSAO" \
+            --title "$TITULO" \
+            $FLAG \
             --notes-file notas.md | tee link.txt
           echo "Release: $(cat link.txt)" >> "$GITHUB_STEP_SUMMARY"
