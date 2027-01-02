@@ -660,7 +660,8 @@ class PlayState extends MusicBeatState
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
 
-		boyfriend = new Character(0, 0, SONG.player1, true);
+		var playable:String = ClientPrefs.data.playableChar;
+		boyfriend = new Character(0, 0, (playable == null || playable == '') ? SONG.player1 : playable, true);
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
 
